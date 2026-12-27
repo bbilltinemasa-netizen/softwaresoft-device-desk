@@ -1,4 +1,4 @@
-# softwaresoft Device Desk
+# soft Device Desk
 
 A local, browser-based workspace for a phone repair business.
 
@@ -12,6 +12,7 @@ open **index.html** in a modern browser. No installation is required.
 - Search 20,810 phone catalog entries by model, code or chipset.
 - Register devices with an ownership declaration, client signature, agreed amount and deposit.
 - View and print service receipts, track status and create invoices for manual WhatsApp sharing.
+- Add intake photos and completion photos, and record reasons for unavailable services.
 - Create service invoices from jobs, mark invoices paid, print or save as PDF,
   and share invoice messages on WhatsApp.
 - View dashboard totals and Apple’s official update resources.

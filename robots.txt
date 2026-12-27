@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://bbilltinemasa-netizen.github.io/softwaresoft-device-desk/sitemap.xml
+

@@ -9,13 +9,14 @@ const authorizationStatement='I confirm that I own this device or have the owner
 const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
 const number=v=>Math.max(0,Number(v)||0);
+const validPhoto=p=>!p||(typeof p==='string'&&p.length<2000000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(p));
 let state=fresh(),storageOK=true;
 function validState(s){
   return s&&s.version===1&&s.settings&&typeof s.settings.business==='string'&&
     ['XAF','XOF','USD','EUR','GBP','NGN'].includes(s.settings.currency)&&
     ['jobs','parts','invoices'].every(k=>Array.isArray(s[k]))&&
     s.jobs.every(j=>j&&typeof j.id==='string'&&typeof j.model==='string'&&statuses.includes(j.status)&&
-      (!j.outcomes||Array.isArray(j.outcomes)&&j.outcomes.every(o=>o&&outcomes.includes(o.status)&&typeof o.number==='string'&&typeof o.date==='string'))&&
+      validPhoto(j.intakePhoto)&&(!j.outcomes||Array.isArray(j.outcomes)&&j.outcomes.every(o=>o&&outcomes.includes(o.status)&&typeof o.number==='string'&&typeof o.date==='string'&&validPhoto(o.photo)))&&
       (!j.signature||Array.isArray(j.signature)&&j.signature.every(stroke=>Array.isArray(stroke)&&stroke.every(p=>Array.isArray(p)&&p.length===2&&p.every(v=>Number.isFinite(v)&&v>=0&&v<=1)))))&&
     s.parts.every(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&Number.isFinite(p.stock)&&p.stock>=0&&Number.isFinite(p.price)&&p.price>=0)&&
     s.invoices.every(i=>i&&typeof i.id==='string'&&typeof i.number==='string'&&Array.isArray(i.lines)&&i.lines.every(l=>l&&typeof l.description==='string'&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0));
@@ -98,20 +99,24 @@ function dashboard(){
 }
 function jobForm(job){
   const j=job||{customer:'',contact:'',model:'',issue:'',status:'Received',date:today(),notes:'',labor:0,deposit:0};
+  const intakePhoto=photoPicker(j.intakePhoto||'','Phone photo at intake');
   const fields=[field('Customer name','customer',j.customer,'text',{required:true}),field('WhatsApp number','contact',j.contact,'tel',{required:true}),
     field('Device model / code','model',j.model,'text',{required:true}),field('Status','status',j.status,'select',{options:statuses}),
     field('Received date','date',j.date,'date',{required:true}),field('Agreed amount','labor',j.labor,'number',{required:true}),
     field('Deposit received','deposit',j.deposit||0,'number',{required:true}),
-    field('Requested service','issue',j.issue,'textarea',{required:true,full:true}),field('Internal notes','notes',j.notes,'textarea',{full:true})];
+    field('Requested service','issue',j.issue,'textarea',{required:true,full:true}),field('Internal notes','notes',j.notes,'textarea',{full:true}),intakePhoto.node];
   openModal(job?'Edit repair job':'New repair job',form(fields,d=>{
-    const record={...j,...d,labor:number(d.labor),deposit:number(d.deposit),id:job?.id||uid()};
+    if(intakePhoto.busy){toast('Wait for the photo to finish loading.');return}
+    const record={...j,...d,intakePhoto:intakePhoto.value,labor:number(d.labor),deposit:number(d.deposit),id:job?.id||uid()};
     if(!Number.isFinite(record.labor)||record.labor<=0||!Number.isFinite(record.deposit)||record.deposit>record.labor){toast('Enter an agreed amount above zero and a deposit no greater than it.');return}
     if(job&&state.invoices.some(i=>i.jobId===job.id)&&['customer','contact','model','issue','labor','deposit'].some(k=>record[k]!==j[k]&&!(k==='deposit'&&!j[k]&&!record[k]))){
       toast('This job already has an invoice. Only status and internal notes can be changed.');return;
     }
     const commit=()=>{
+      const previous=state.jobs.slice();
       if(job)state.jobs=state.jobs.map(x=>x.id===job.id?record:x);else state.jobs.push(record);
-      update('Service receipt saved');
+      if(!save()){state.jobs=previous;toast('Could not save. Browser storage may be full. Export a backup or remove an unused photo.');return}
+      closeModal();render();toast('Service receipt saved');
       receiptDetail(record);
     };
     const changed=!job?.signature||['customer','contact','model','issue','labor','deposit'].some(k=>record[k]!==j[k]);
@@ -120,6 +125,50 @@ function jobForm(job){
       signReceipt(record,commit,()=>jobForm(job));
     }else commit();
   },'Review and sign'));
+}
+function photoPicker(initial='',label='Phone photo'){
+  let value=initial,busy=false,generation=0;
+  const preview=el('div',{class:'photo-preview'}),error=el('p',{class:'muted',role:'status'});
+  const choose=el('input',{type:'file',accept:'image/*','aria-label':label+' — choose image'});
+  const camera=el('input',{type:'file',accept:'image/*',capture:'environment','aria-label':label+' — take photo'});
+  function draw(){preview.replaceChildren(...(value?[el('img',{src:value,alt:label}),btn('Remove photo',()=>{generation++;busy=false;value='';choose.value='';camera.value='';draw()},'ghost')]:[]))}
+  async function load(e){
+    const file=e.target.files?.[0];if(!file)return;
+    const current=++generation;busy=true;error.textContent='Loading photo…';
+    try{
+      if(!file.type.startsWith('image/')||file.size>12*1024*1024)throw Error('Choose an image under 12 MB.');
+      const photo=await resizePhoto(file);
+      if(current!==generation)return;
+      value=photo;error.textContent='Photo added.';draw();
+    }catch(err){if(current===generation)error.textContent=err.message||'Could not read this photo.'}
+    finally{if(current===generation)busy=false;e.target.value=''}
+  }
+  choose.onchange=load;camera.onchange=load;draw();
+  const node=el('div',{class:'field full photo-field'},el('strong',{},label),
+    el('label',{},'Choose image',choose),el('label',{},'Take photo',camera),preview,error);
+  return {node,get value(){return value},get busy(){return busy}};
+}
+async function resizePhoto(file){
+  const url=URL.createObjectURL(file);
+  try{
+    const img=await new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(Error('This image format could not be opened. Try JPEG or PNG.'));image.src=url});
+    const scale=Math.min(1,1200/Math.max(img.naturalWidth,img.naturalHeight));
+    const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+    const ctx=canvas.getContext('2d');if(!ctx)throw Error('Could not process the photo.');
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    return canvas.toDataURL('image/jpeg',0.72);
+  }finally{URL.revokeObjectURL(url)}
+}
+function downloadPhoto(data,name){
+  const a=el('a',{href:data,download:name+'.jpg'});document.body.append(a);a.click();a.remove();
+}
+async function sharePhoto(data,name){
+  try{
+    const bytes=Uint8Array.from(atob(data.split(',')[1]),c=>c.charCodeAt(0));
+    const file=new File([bytes],name+'.jpg',{type:'image/jpeg'});
+    if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file]});return}
+  }catch(e){if(e.name==='AbortError')return}
+  downloadPhoto(data,name);
 }
 function nextReceiptNumber(){
   const prefix='REC-'+today().slice(0,4)+'-',used=new Set(state.jobs.map(j=>j.receiptNumber));
@@ -159,9 +208,11 @@ function receiptDetail(j){
     el('p',{},'Agreed amount · '+invoiceMoney(j.labor,currency)),el('p',{},'Deposit · '+invoiceMoney(deposit,currency)),
     el('p',{},'Balance · '+invoiceMoney(Math.max(0,j.labor-deposit),currency)));
   if(j.authorization)sheet.append(el('p',{},'Ownership and authorization'),el('p',{},j.authorization));
+  if(j.intakePhoto)sheet.append(el('p',{},'Phone condition at intake'),el('img',{class:'receipt-photo',src:j.intakePhoto,alt:'Phone condition at intake'}));
   if(j.signature?.length){const canvas=el('canvas',{width:600,height:180,class:'signature-display'});drawSignature(canvas,j.signature);sheet.append(el('p',{},'Client signature · '+(j.signedAt||'')),canvas)}
   openModal('Service receipt',el('div',{},sheet,el('div',{class:'form-actions'},btn('Send on WhatsApp',()=>shareReceipt(j)),
-    btn('Print / PDF',()=>window.print(),'ghost'),btn('Issue outcome',()=>issueOutcome(j),'subtle'),btn('Edit',()=>jobForm(j),'ghost'))));
+    btn('Print / PDF',()=>window.print(),'ghost'),j.intakePhoto?btn('Save intake photo',()=>downloadPhoto(j.intakePhoto,'intake-'+(j.receiptNumber||j.id)),'ghost'):null,
+    btn('Issue outcome',()=>issueOutcome(j),'subtle'),btn('Edit',()=>jobForm(j),'ghost'))));
 }
 function receiptWhatsAppText(j){
   const currency=j.receiptCurrency||state.settings.currency,deposit=j.deposit||0;
@@ -194,18 +245,27 @@ function issueOutcome(j){
   const status=el('select',{'aria-label':'Service outcome'},outcomes.map(v=>el('option',{value:v},v)));
   status.value=previous?.status||'Completed';
   const note=el('textarea',{placeholder:'Message the client can see','aria-label':'Client message'});note.value='';
+  const proof=photoPicker('','Completion photo'),error=el('p',{class:'muted',role:'alert'});
+  const proofArea=el('div',{},proof.node),noteLabel=el('span',{},'Client message (optional)');
+  function refresh(){proofArea.hidden=status.value!=='Completed';noteLabel.textContent=status.value==='Not available'?'Reason for client (required)':'Client message (optional)';error.textContent=''}
+  status.onchange=refresh;refresh();
   const f=el('form',{},el('p',{class:'notice'},'Staff workspace · '+j.customer+' · '+j.model),
     el('div',{class:'field'},el('label',{},'Service outcome',status)),
-    el('div',{class:'field'},el('label',{},'Client message (optional)',note)),
+    el('div',{class:'field'},el('label',{},noteLabel,note)),proofArea,error,
     el('p',{class:'muted'},'Issuing creates a client receipt you can print or share on WhatsApp.'),
     el('div',{class:'form-actions'},btn('Cancel',closeModal,'ghost'),el('button',{type:'submit'},'Issue client receipt')));
   f.onsubmit=e=>{
     e.preventDefault();if(!outcomes.includes(status.value))return;
+    if(status.value==='Not available'&&!note.value.trim()){error.textContent='Enter the reason for the client.';return}
+    if(status.value==='Completed'&&(proof.busy||!proof.value)){error.textContent='Add a completion photo before issuing this receipt.';return}
     const history=j.outcomes||[],entry={number:(j.receiptNumber||'REC-'+j.id.slice(0,8))+'-O'+(history.length+1),
       status:status.value,message:note.value.trim(),date:today(),currency:j.receiptCurrency||state.settings.currency,
-      customer:j.customer,model:j.model,service:j.issue,amount:j.labor,deposit:j.deposit||0,business:state.settings.business};
+      customer:j.customer,model:j.model,service:j.issue,amount:j.labor,deposit:j.deposit||0,business:state.settings.business,
+      photo:status.value==='Completed'?proof.value:''};
+    const oldStatus=j.status,oldHistory=j.outcomes;
     j.outcomes=[...history,entry];j.status=entry.status==='Completed'?'Ready':entry.status==='Pending'?'Pending':'Not available';
-    const saved=save();render();outcomeDetail(j,entry);if(saved)toast('Client receipt issued');
+    if(!save()){j.status=oldStatus;j.outcomes=oldHistory;toast('Could not save the receipt. Browser storage may be full.');return}
+    render();outcomeDetail(j,entry);toast('Client receipt issued');
   };
   openModal('Issue service outcome',f);
 }
@@ -238,9 +298,11 @@ function outcomeDetail(j,o){
     el('p',{},'Outcome · '+o.status),o.message?el('p',{},'Message · '+o.message):null,
     el('p',{},'Agreed amount · '+invoiceMoney(amount,currency)),el('p',{},'Deposit · '+invoiceMoney(deposit,currency)),
     o.status==='Completed'?el('p',{},'Balance · '+invoiceMoney(Math.max(0,amount-deposit),currency)):null);
+  if(o.photo)sheet.append(el('p',{},'Completed device photo'),el('img',{class:'receipt-photo',src:o.photo,alt:'Completed device'}));
   openModal('Client outcome receipt',el('div',{},sheet,el('div',{class:'form-actions'},
     btn('Send on WhatsApp',()=>shareOutcome(j,o)),btn('Print / PDF',()=>window.print(),'ghost'),
-    btn('Staff controls',()=>issueOutcome(j),'ghost'))));
+    o.photo?btn('Share / save photo',()=>sharePhoto(o.photo,'completed-'+o.number),'ghost'):null,
+    btn('Staff controls',()=>issueOutcome(j),'ghost')),o.photo?el('p',{class:'muted'},'WhatsApp opens with the receipt text. Save the photo and attach it in the chat, or print the receipt with the photo.'):null));
 }
 function jobTable(jobs){return table(['Device','Customer','Status','Received',''],jobs.map(j=>[
   j.model,j.customer,badge(j.status),j.date,el('div',{class:'row-actions'},btn('Intake receipt',()=>receiptDetail(j),'ghost'),
