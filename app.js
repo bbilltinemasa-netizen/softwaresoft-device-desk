@@ -12,7 +12,8 @@ function validState(s){
   return s&&s.version===1&&s.settings&&typeof s.settings.business==='string'&&
     ['XAF','XOF','USD','EUR','GBP','NGN'].includes(s.settings.currency)&&
     ['jobs','parts','invoices'].every(k=>Array.isArray(s[k]))&&
-    s.jobs.every(j=>j&&typeof j.id==='string'&&typeof j.model==='string'&&statuses.includes(j.status))&&
+    s.jobs.every(j=>j&&typeof j.id==='string'&&typeof j.model==='string'&&statuses.includes(j.status)&&
+      (!j.signature||Array.isArray(j.signature)&&j.signature.every(stroke=>Array.isArray(stroke)&&stroke.every(p=>Array.isArray(p)&&p.length===2&&p.every(v=>Number.isFinite(v)&&v>=0&&v<=1)))))&&
     s.parts.every(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&Number.isFinite(p.stock)&&p.stock>=0&&Number.isFinite(p.price)&&p.price>=0)&&
     s.invoices.every(i=>i&&typeof i.id==='string'&&typeof i.number==='string'&&Array.isArray(i.lines)&&i.lines.every(l=>l&&typeof l.description==='string'&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0));
 }
@@ -93,19 +94,68 @@ function dashboard(){
   return el('div',{},hero,metrics,el('div',{class:'grid2'},panel('Recent repair jobs',recent,btn('View all',()=>navigate('Repair jobs'),'ghost')),panel('Quick access',quick)));
 }
 function jobForm(job){
-  const j=job||{customer:'',contact:'',model:'',issue:'',status:'Received',date:today(),notes:'',labor:0};
-  const fields=[field('Customer name','customer',j.customer,'text',{required:true}),field('Contact number','contact',j.contact,'tel'),
+  const j=job||{customer:'',contact:'',model:'',issue:'',status:'Received',date:today(),notes:'',labor:0,deposit:0};
+  const fields=[field('Customer name','customer',j.customer,'text',{required:true}),field('WhatsApp number','contact',j.contact,'tel',{required:true}),
     field('Device model / code','model',j.model,'text',{required:true}),field('Status','status',j.status,'select',{options:statuses}),
-    field('Received date','date',j.date,'date',{required:true}),field('Service charge','labor',j.labor,'number'),
-    field('Reported issue','issue',j.issue,'textarea',{required:true,full:true}),field('Internal notes','notes',j.notes,'textarea',{full:true})];
+    field('Received date','date',j.date,'date',{required:true}),field('Agreed amount','labor',j.labor,'number',{required:true}),
+    field('Deposit received','deposit',j.deposit||0,'number',{required:true}),
+    field('Requested service','issue',j.issue,'textarea',{required:true,full:true}),field('Internal notes','notes',j.notes,'textarea',{full:true})];
   openModal(job?'Edit repair job':'New repair job',form(fields,d=>{
-    const record={...j,...d,labor:number(d.labor),id:job?.id||uid()};
-    if(job)state.jobs=state.jobs.map(x=>x.id===job.id?record:x);else state.jobs.push(record);
-    update('Repair job saved');
-  }));
+    const record={...j,...d,labor:number(d.labor),deposit:number(d.deposit),id:job?.id||uid()};
+    if(!Number.isFinite(record.labor)||record.labor<=0||!Number.isFinite(record.deposit)||record.deposit>record.labor){toast('Enter an agreed amount above zero and a deposit no greater than it.');return}
+    if(job&&state.invoices.some(i=>i.jobId===job.id)&&['customer','contact','model','issue','labor','deposit'].some(k=>record[k]!==j[k]&&!(k==='deposit'&&!j[k]&&!record[k]))){
+      toast('This job already has an invoice. Only status and internal notes can be changed.');return;
+    }
+    const commit=()=>{
+      if(job)state.jobs=state.jobs.map(x=>x.id===job.id?record:x);else state.jobs.push(record);
+      update('Service receipt saved');
+      receiptDetail(record);
+    };
+    const changed=!job?.signature||['customer','contact','model','issue','labor','deposit'].some(k=>record[k]!==j[k]);
+    if(changed){
+      record.receiptNumber=j.receiptNumber||nextReceiptNumber();
+      signReceipt(record,commit,()=>jobForm(job));
+    }else commit();
+  },'Review and sign'));
+}
+function nextReceiptNumber(){
+  const prefix='REC-'+today().slice(0,4)+'-',used=new Set(state.jobs.map(j=>j.receiptNumber));
+  let n=1;while(used.has(prefix+String(n).padStart(4,'0')))n++;
+  return prefix+String(n).padStart(4,'0');
+}
+function drawSignature(canvas,strokes){
+  const ctx=canvas.getContext('2d');if(!ctx)return;
+  ctx.clearRect(0,0,canvas.width,canvas.height);ctx.strokeStyle='#183b2a';ctx.lineWidth=2.5;ctx.lineCap='round';ctx.lineJoin='round';
+  for(const stroke of strokes){if(!stroke.length)continue;ctx.beginPath();ctx.moveTo(stroke[0][0]*canvas.width,stroke[0][1]*canvas.height);
+    if(stroke.length===1)ctx.lineTo(stroke[0][0]*canvas.width+.1,stroke[0][1]*canvas.height+.1);
+    for(const [x,y] of stroke.slice(1))ctx.lineTo(x*canvas.width,y*canvas.height);ctx.stroke()}
+}
+function signReceipt(record,commit,back){
+  const strokes=[],canvas=el('canvas',{width:600,height:180,class:'signature-pad','aria-label':'Client signature area'});
+  let active=null,pointer=null;
+  const point=e=>{const r=canvas.getBoundingClientRect();return [Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))]};
+  canvas.addEventListener('pointerdown',e=>{if(active)return;e.preventDefault();pointer=e.pointerId;canvas.setPointerCapture(pointer);active=[point(e)];strokes.push(active);drawSignature(canvas,strokes)});
+  canvas.addEventListener('pointermove',e=>{if(!active||e.pointerId!==pointer)return;active.push(point(e));drawSignature(canvas,strokes)});
+  const finish=e=>{if(e.pointerId===pointer){active=null;pointer=null}};
+  canvas.addEventListener('pointerup',finish);canvas.addEventListener('pointercancel',finish);
+  const error=el('p',{class:'muted',role:'alert'});
+  openModal('Client signature',el('div',{},el('p',{class:'notice'},record.customer+' · '+record.model+' · '+record.issue+' · Agreed '+money(record.labor)+' · Deposit '+money(record.deposit)),
+    el('p',{class:'muted'},'Ask the client to review the details and sign below to accept the requested service and amount.'),
+    canvas,error,el('div',{class:'form-actions'},btn('Back',back,'ghost'),btn('Clear',()=>{strokes.length=0;active=null;drawSignature(canvas,strokes)},'ghost'),
+      btn('Save signed receipt',()=>{if(!strokes.some(s=>s.length>1)){error.textContent='A client signature is required.';return}record.signature=strokes.map(s=>s.map(p=>[...p]));record.signedAt=today();record.receiptCurrency=state.settings.currency;commit()}))));
+}
+function receiptDetail(j){
+  const currency=j.receiptCurrency||state.settings.currency,deposit=j.deposit||0;
+  const sheet=el('section',{class:'invoice-sheet'},el('h2',{},state.settings.business),el('p',{},'Service receipt '+(j.receiptNumber||'Legacy record')),
+    el('hr'),el('p',{},'Client · '+j.customer),el('p',{},'WhatsApp · '+(j.contact||'—')),el('p',{},'Device · '+j.model),
+    el('p',{},'Requested service · '+(j.issue||'—')),el('p',{},'Received · '+j.date),el('p',{},'Status · '+j.status),
+    el('p',{},'Agreed amount · '+invoiceMoney(j.labor,currency)),el('p',{},'Deposit · '+invoiceMoney(deposit,currency)),
+    el('p',{},'Balance · '+invoiceMoney(Math.max(0,j.labor-deposit),currency)));
+  if(j.signature?.length){const canvas=el('canvas',{width:600,height:180,class:'signature-display'});drawSignature(canvas,j.signature);sheet.append(el('p',{},'Client signature · '+(j.signedAt||'')),canvas)}
+  openModal('Service receipt',el('div',{},sheet,el('div',{class:'form-actions'},btn('Print / PDF',()=>window.print(),'ghost'),btn('Edit',()=>jobForm(j),'ghost'))));
 }
 function jobTable(jobs){return table(['Device','Customer','Status','Received',''],jobs.map(j=>[
-  j.model,j.customer,badge(j.status),j.date,el('div',{class:'row-actions'},btn('Edit',()=>jobForm(j),'ghost'),btn('Invoice',()=>invoiceForm(j),'subtle'))
+  j.model,j.customer,badge(j.status),j.date,el('div',{class:'row-actions'},btn('Receipt',()=>receiptDetail(j),'ghost'),btn('Edit',()=>jobForm(j),'ghost'),btn('Invoice',()=>invoiceForm(j),'subtle'))
 ]));}
 function jobsView(){
   const q=el('input',{type:'search',placeholder:'Search jobs or customers'}),s=el('select',{},el('option',{value:''},'All statuses'),statuses.map(x=>el('option',{value:x},x))),list=el('div');
@@ -117,9 +167,11 @@ function invoiceForm(job){
   const existing=state.invoices.find(i=>i.jobId===job.id);
   if(existing){invoiceDetail(existing);return}
   const amount=el('div',{class:'invoice-total'}),error=el('p',{class:'muted',role:'alert'});
+  const currency=job.receiptCurrency||state.settings.currency,deposit=job.deposit||0;
   const charge=field('Service charge','charge',job.labor||0,'number',{required:true});
   const chargeInput=charge.querySelector('input');
-  const draw=()=>{amount.textContent='Total '+money(number(chargeInput.value))};
+  if(job.signature?.length)chargeInput.readOnly=true;
+  const draw=()=>{amount.textContent='Total '+invoiceMoney(number(chargeInput.value),currency)+' · Balance '+invoiceMoney(Math.max(0,number(chargeInput.value)-deposit),currency)};
   chargeInput.oninput=draw;
   const f=el('form',{},el('div',{class:'notice'},'Job: '+job.model+' · '+job.customer),charge,error,amount,
     el('div',{class:'form-actions'},btn('Cancel',closeModal,'ghost'),el('button',{type:'submit'},'Create invoice')));
@@ -128,10 +180,10 @@ function invoiceForm(job){
     if(state.invoices.some(i=>i.jobId===job.id)){error.textContent='An invoice already exists for this job.';return}
     const value=number(chargeInput.value);
     if(!Number.isFinite(value)||value<=0){error.textContent='Enter a valid service charge.';return}
-    const finalLines=[{description:'Service charge',qty:1,price:value}];
+    const finalLines=[{description:job.issue||'Service charge',qty:1,price:value}];
     const year=today().slice(0,4),prefix='INV-'+year+'-';let sequence=1;
     const used=new Set(state.invoices.map(i=>i.number));while(used.has(prefix+String(sequence).padStart(4,'0')))sequence++;
-    const inv={id:uid(),number:prefix+String(sequence).padStart(4,'0'),jobId:job.id,customer:job.customer,model:job.model,date:today(),currency:state.settings.currency,business:state.settings.business,lines:finalLines,paid:false,paidDate:''};
+    const inv={id:uid(),number:prefix+String(sequence).padStart(4,'0'),jobId:job.id,customer:job.customer,contact:job.contact||'',model:job.model,date:today(),currency,business:state.settings.business,lines:finalLines,deposit,paid:deposit>=value,paidDate:deposit>=value?today():''};
     state.invoices.push(inv);const saved=save();render();invoiceDetail(inv);if(saved)toast('Invoice created');
   };
   draw();openModal('Create invoice',f);
@@ -143,10 +195,13 @@ function invoiceWhatsAppText(i){
   return [i.business||state.settings.business,'Invoice '+i.number,'Date: '+(i.date||''),
     'Client: '+(i.customer||''),'Device: '+(i.model||''),'',
     ...i.lines.map(l=>l.description+' × '+l.qty+' — '+invoiceMoney(l.qty*l.price,i.currency)),
-    '', 'Total: '+invoiceMoney(total(i.lines),i.currency),'Status: '+(i.paid?'Paid':'Unpaid')].join('\n');
+    '', 'Total: '+invoiceMoney(total(i.lines),i.currency),
+    'Deposit: '+invoiceMoney(i.deposit||0,i.currency),'Balance: '+invoiceMoney(i.paid?0:Math.max(0,total(i.lines)-(i.deposit||0)),i.currency),
+    'Status: '+(i.paid?'Paid':'Unpaid')].join('\n');
 }
 function whatsappInvoice(i){
   const phone=el('input',{type:'tel',placeholder:'e.g. +237 674 286 312','aria-label':'Client WhatsApp number'});
+  phone.value=i.contact||'';
   const preview=el('textarea',{rows:11,'aria-label':'Invoice message'});preview.value=invoiceWhatsAppText(i);
   const error=el('p',{class:'muted',role:'alert'});
   const send=btn('Open WhatsApp',()=>{
@@ -166,7 +221,9 @@ function invoiceDetail(i){
     el('hr'),el('p',{},'Customer · '+i.customer),el('p',{},'Device · '+i.model),el('p',{},'Date · '+i.date),
     el('p',{},'Status · '+(i.paid?'Paid '+(i.paidDate||''):'Unpaid')),
     table(['Description','Qty','Unit price','Amount'],i.lines.map(l=>[l.description,l.qty,invoiceMoney(l.price,i.currency),invoiceMoney(l.qty*l.price,i.currency)])),
-    el('div',{class:'invoice-total'},'Total '+invoiceMoney(total(i.lines),i.currency)));
+    el('div',{class:'invoice-total'},'Total '+invoiceMoney(total(i.lines),i.currency)),
+    el('p',{},'Deposit · '+invoiceMoney(i.deposit||0,i.currency)),
+    el('p',{},'Balance · '+invoiceMoney(i.paid?0:Math.max(0,total(i.lines)-(i.deposit||0)),i.currency)));
   const actions=el('div',{class:'form-actions'},btn('Share on WhatsApp',()=>whatsappInvoice(i)),btn('Print / PDF',()=>window.print(),'ghost'),
     !i.paid?btn('Mark paid',()=>{i.paid=true;i.paidDate=today();const saved=save();render();invoiceDetail(i);if(saved)toast('Payment recorded')}):null);
   openModal(i.number,el('div',{},sheet,actions));
