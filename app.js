@@ -284,7 +284,7 @@ function outcomeReceiptPng(j,o){
   const width=1200,pad=84,contentWidth=width-pad*2;
   const colors=o.status==='Completed'?{bar:'#246442',badge:'#e5f3e9',badgeText:'#215f3d'}:
     o.status==='Pending'?{bar:'#d5a62e',badge:'#fff3ce',badgeText:'#795a12'}:{bar:'#b33a37',badge:'#fde9e7',badgeText:'#9c2f2c'};
-  const statusLabel=o.status==='Not available'?'NOT AVAILABLE':String(o.status||'PENDING').toUpperCase();
+  const statusLabel=o.status==='Not available'?'DECLINED':String(o.status||'PENDING').toUpperCase();
   const amount=o.amount??j.labor,deposit=o.deposit??j.deposit??0;
   const details=[
     ['Client',o.customer||j.customer||'—'],['Date issued',o.date||today()],
@@ -340,7 +340,8 @@ function downloadOutcomeImage(blob,o){
   document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 async function shareOutcome(j,o,numberOverride){
-  const digits=whatsappDigits(j.contact),message='Hello '+(o.customer||j.customer||'')+', your '+String(o.status||'service').toLowerCase()+' service outcome receipt '+(o.number||'')+' is attached as an image.';
+  const visibleStatus=o.status==='Not available'?'declined':String(o.status||'service').toLowerCase();
+  const digits=whatsappDigits(j.contact),message='Hello '+(o.customer||j.customer||'')+', your '+visibleStatus+' service outcome receipt '+(o.number||'')+' is attached as an image.';
   const number=numberOverride||digits;
   if(!number){
     const phone=el('input',{type:'tel',placeholder:'e.g. +237 674 286 312','aria-label':'Client WhatsApp number'});phone.value=j.contact||'';
@@ -364,7 +365,7 @@ function outcomeDetail(j,o){
   const statusClass=o.status==='Completed'?'complete':o.status==='Pending'?'pending':'declined';
   const sheet=el('section',{class:'outcome-receipt '+statusClass},
     el('header',{class:'outcome-brand'},el('div',{class:'outcome-mark'},'soft'),el('div',{},el('strong',{},'INCORPORATED  |  SYSTEMS'),el('small',{},'DEVICE DESK · SERVICE OUTCOME'))),
-    el('div',{class:'outcome-content'},el('div',{class:'outcome-title'},el('div',{},el('h2',{},'Client outcome receipt'),el('p',{},'Receipt '+o.number+' · '+o.date)),el('span',{class:'outcome-status'},o.status==='Not available'?'Not available':o.status)),
+      el('div',{class:'outcome-content'},el('div',{class:'outcome-title'},el('div',{},el('h2',{},'Client outcome receipt'),el('p',{},'Receipt '+o.number+' · '+o.date)),el('span',{class:'outcome-status'},o.status==='Not available'?'Declined':o.status)),
       el('div',{class:'outcome-details'},el('div',{},el('small',{},'CLIENT'),el('strong',{},o.customer||j.customer)),el('div',{},el('small',{},'DEVICE'),el('strong',{},o.model||j.model)),el('div',{},el('small',{},'SERVICE'),el('strong',{},o.service??j.issue??'—'))),
       o.message?el('div',{class:'outcome-note'},el('strong',{},o.status==='Not available'?'Reason':'Message'),el('p',{},o.message)):null,
       el('div',{class:'outcome-payment'},el('strong',{},'Payment summary'),el('div',{},el('span',{},'Agreed amount'),el('strong',{},invoiceMoney(amount,currency))),el('div',{},el('span',{},'Deposit received'),el('strong',{},invoiceMoney(deposit,currency))),el('div',{class:'outcome-balance'},el('span',{},'Balance due'),el('strong',{},invoiceMoney(Math.max(0,amount-deposit),currency)))),
