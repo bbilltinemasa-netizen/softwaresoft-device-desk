@@ -163,7 +163,7 @@ function invoiceForm(job){
     const used=new Set(state.invoices.map(i=>i.number));while(used.has(prefix+String(sequence).padStart(4,'0')))sequence++;
     const inv={id:uid(),number:prefix+String(sequence).padStart(4,'0'),jobId:job.id,customer:job.customer,model:job.model,date:today(),currency:state.settings.currency,business:state.settings.business,lines:finalLines,paid:false,paidDate:''};
     for(const l of lines){const p=state.parts.find(x=>x.id===l.partId);if(p)p.stock-=l.qty}
-    state.invoices.push(inv);save();render();invoiceDetail(inv);toast('Invoice created');
+    state.invoices.push(inv);const saved=save();render();invoiceDetail(inv);if(saved)toast('Invoice created');
   };
   draw();openModal('Create invoice',f);
 }
@@ -177,7 +177,7 @@ function invoiceDetail(i){
     table(['Description','Qty','Unit price','Amount'],i.lines.map(l=>[l.description,l.qty,invoiceMoney(l.price,i.currency),invoiceMoney(l.qty*l.price,i.currency)])),
     el('div',{class:'invoice-total'},'Total '+invoiceMoney(total(i.lines),i.currency)));
   const actions=el('div',{class:'form-actions'},btn('Print / PDF',()=>window.print(),'ghost'),
-    !i.paid?btn('Mark paid',()=>{i.paid=true;i.paidDate=today();save();render();invoiceDetail(i);toast('Payment recorded')}):null);
+    !i.paid?btn('Mark paid',()=>{i.paid=true;i.paidDate=today();const saved=save();render();invoiceDetail(i);if(saved)toast('Payment recorded')}):null);
   openModal(i.number,el('div',{},sheet,actions));
 }
 function invoicesView(){
@@ -201,7 +201,7 @@ function catalogView(){
   const pageSize=30;
   function draw(){
     const pages=Math.max(1,Math.ceil(matches.length/pageSize));catalogPage=Math.min(catalogPage,pages-1);
-    count.textContent=matches.length.toLocaleString()+' entries';
+    count.textContent=matches.length.toLocaleString()+(matches.length===1?' entry':' entries');
     results.replaceChildren(matches.length?table(['Brand','Model','Model code','Chipset',''],matches.slice(catalogPage*pageSize,(catalogPage+1)*pageSize).map(p=>[
       p.brand,p.model,p.code||'—',p.chip||'—',btn('Details',()=>openModal(p.brand+' '+p.model,
         el('dl',{class:'detail-list'},el('dt',{},'Brand'),el('dd',{},p.brand),el('dt',{},'Model'),el('dd',{},p.model),el('dt',{},'Model codes'),el('dd',{},p.code||'Not recorded'),el('dt',{},'Chipset'),el('dd',{},p.chip||'Not recorded'))),'ghost')
@@ -244,7 +244,7 @@ $('restoreInput').onchange=async e=>{
   try{
     const imported=JSON.parse(await file.text());if(!validState(imported))throw Error('Invalid backup');
     if(!confirm('Replace this browser’s current workspace with the selected backup?'))return;
-    state=imported;save();render();toast('Backup restored');
+    state=imported;const saved=save();render();if(saved)toast('Backup restored');
   }catch{toast('Could not restore this file. Select a Device Desk JSON backup.')}
 };
 function render(){
