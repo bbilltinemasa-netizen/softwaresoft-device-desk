@@ -300,19 +300,19 @@ function outcomeReceiptPng(j,o){
   return photoReady.then(()=>{
     const photoHeight=photo?.naturalWidth?Math.min(430,photo.naturalHeight*(contentWidth-44)/photo.naturalWidth):0;
     const noteHeight=note?Math.max(94,noteLines.length*40+50):0;
-    const height=1360+noteHeight+(photoHeight?photoHeight+155:0);
+    const height=1440+noteHeight+(photoHeight?photoHeight+155:0);
     canvas.width=width;canvas.height=height;
     ctx.fillStyle='#edf1ee';ctx.fillRect(0,0,width,height);
     const round=(x,y,w,h,r,color)=>{ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=color;ctx.fill()};
     round(36,30,width-72,height-60,30,'#ffffff');
-    round(36,30,width-72,230,30,colors.bar);ctx.fillStyle=colors.bar;ctx.fillRect(36,150,width-72,110);
-    ctx.fillStyle='#d5e7da';ctx.font='700 64px Segoe UI, Arial, sans-serif';ctx.fillText('soft',pad,112);
-    ctx.fillStyle='#eff5f0';ctx.font='600 21px Segoe UI, Arial, sans-serif';ctx.fillText('INCORPORATED  |  SYSTEMS',pad,151);
-    ctx.fillStyle='#ffffff';ctx.font='700 32px Segoe UI, Arial, sans-serif';ctx.fillText('DEVICE DESK  ·  SERVICE OUTCOME',pad,215);
-    round(width-365,76,270,64,32,'#ffffff');ctx.fillStyle=colors.bar;ctx.font='700 22px Segoe UI, Arial, sans-serif';ctx.fillText(statusLabel,width-337,118);
-    let y=325;
+    round(36,30,width-72,230,30,'#202a29');ctx.fillStyle='#202a29';ctx.fillRect(36,150,width-72,110);
+    ctx.fillStyle='#91bd9c';ctx.font='700 58px Segoe UI, Arial, sans-serif';ctx.fillText('softwaresoft',pad,112);
+    ctx.fillStyle='#e4eae5';ctx.font='600 21px Segoe UI, Arial, sans-serif';ctx.fillText('INCORPORATED  |  SYSTEMS',pad,151);
+    ctx.fillStyle='#aab5ad';ctx.font='600 20px Segoe UI, Arial, sans-serif';ctx.fillText('DEVICE DESK  ·  SERVICE OUTCOME',pad,213);
+    ctx.fillStyle=colors.bar;ctx.fillRect(36,260,width-72,76);ctx.fillStyle=o.status==='Pending'?'#263019':'#ffffff';ctx.font='700 26px Segoe UI, Arial, sans-serif';ctx.fillText(statusLabel,pad,309);
+    let y=404;
     ctx.fillStyle='#18342a';ctx.font='700 38px Segoe UI, Arial, sans-serif';ctx.fillText('Client outcome receipt',pad,y);
-    ctx.fillStyle='#65716b';ctx.font='24px Segoe UI, Arial, sans-serif';ctx.fillText('Receipt '+(o.number||'—'),pad,y+44);
+    ctx.fillStyle='#65716b';ctx.font='24px Segoe UI, Arial, sans-serif';ctx.fillText('Service and payment details',pad,y+44);
     y+=100;
     const col=contentWidth/2,rowH=104;
     details.forEach(([label,value],i)=>{
@@ -364,13 +364,14 @@ function outcomeDetail(j,o){
   const currency=o.currency||state.settings.currency,amount=o.amount??j.labor,deposit=o.deposit??j.deposit??0;
   const statusClass=o.status==='Completed'?'complete':o.status==='Pending'?'pending':'declined';
   const sheet=el('section',{class:'outcome-receipt '+statusClass},
-    el('header',{class:'outcome-brand'},el('div',{class:'outcome-mark'},'soft'),el('div',{},el('strong',{},'INCORPORATED  |  SYSTEMS'),el('small',{},'DEVICE DESK · SERVICE OUTCOME'))),
-      el('div',{class:'outcome-content'},el('div',{class:'outcome-title'},el('div',{},el('h2',{},'Client outcome receipt'),el('p',{},'Receipt '+o.number+' · '+o.date)),el('span',{class:'outcome-status'},o.status==='Not available'?'Declined':o.status)),
-      el('div',{class:'outcome-details'},el('div',{},el('small',{},'CLIENT'),el('strong',{},o.customer||j.customer)),el('div',{},el('small',{},'DEVICE'),el('strong',{},o.model||j.model)),el('div',{},el('small',{},'SERVICE'),el('strong',{},o.service??j.issue??'—'))),
+    el('header',{class:'outcome-brand'},el('div',{class:'outcome-mark'},'softwaresoft'),el('div',{},el('strong',{},'INCORPORATED  |  SYSTEMS'),el('small',{},'DEVICE DESK · SERVICE OUTCOME'))),
+      el('div',{class:'outcome-status-band'},o.status==='Not available'?'DECLINED':String(o.status||'PENDING').toUpperCase()),
+      el('div',{class:'outcome-content'},el('div',{class:'outcome-title'},el('div',{},el('h2',{},'Client outcome receipt'),el('p',{},'Service and payment details'))),
+        el('div',{class:'outcome-details'},el('div',{},el('small',{},'CLIENT'),el('strong',{},o.customer||j.customer)),el('div',{},el('small',{},'DATE ISSUED'),el('strong',{},o.date||today())),el('div',{},el('small',{},'DEVICE'),el('strong',{},o.model||j.model)),el('div',{},el('small',{},'SERVICE'),el('strong',{},o.service??j.issue??'—')),el('div',{},el('small',{},'RECEIPT NUMBER'),el('strong',{},o.number||'—'))),
       o.message?el('div',{class:'outcome-note'},el('strong',{},o.status==='Not available'?'Reason':'Message'),el('p',{},o.message)):null,
       el('div',{class:'outcome-payment'},el('strong',{},'Payment summary'),el('div',{},el('span',{},'Agreed amount'),el('strong',{},invoiceMoney(amount,currency))),el('div',{},el('span',{},'Deposit received'),el('strong',{},invoiceMoney(deposit,currency))),el('div',{class:'outcome-balance'},el('span',{},'Balance due'),el('strong',{},invoiceMoney(Math.max(0,amount-deposit),currency)))),
-      o.photo?el('div',{class:'outcome-photo-wrap'},el('strong',{},'Completed device photo'),el('img',{class:'receipt-photo',src:o.photo,alt:'Completed device'})):null,
-      el('footer',{},el('strong',{},o.business||state.settings.business),el('span',{},'Smart Solutions, Seamless Systems.'))));
+        o.photo?el('div',{class:'outcome-photo-wrap'},el('strong',{},'COMPLETED DEVICE · PHOTO'),el('img',{class:'receipt-photo',src:o.photo,alt:'Completed device'})):null,
+        el('footer',{},el('strong',{},'softwaresoft · INCORPORATED | SYSTEMS'),el('span',{},'Smart Solutions, Seamless Systems.'))));
   openModal('Client outcome receipt',el('div',{},sheet,el('div',{class:'form-actions'},
     btn('Send image on WhatsApp',()=>shareOutcome(j,o)),btn('Download receipt image',async()=>{try{downloadOutcomeImage(await outcomeReceiptPng(j,o),o)}catch{toast('Could not create the receipt image.')}},'ghost'),btn('Print / PDF',()=>window.print(),'ghost'),
     o.photo?btn('Share / save photo',()=>sharePhoto(o.photo,'completed-'+o.number),'ghost'):null,
