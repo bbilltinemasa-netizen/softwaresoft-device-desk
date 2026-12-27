@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#182322">
+  <title>softwaresoft | Device Desk</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="identity"><div class="mark">S</div><div><strong>softwaresoft</strong><small>INCORPORATED | SYSTEMS</small></div></div>
+    <div class="product">Device Desk <span>WORKSPACE</span></div>
+    <nav id="nav" aria-label="Main navigation"></nav>
+    <div class="side-bottom"><span class="status-dot"></span> Local workspace <small>Records stay in this browser</small></div>
+  </aside>
+  <div class="shell">
+    <header class="topbar"><button id="menuToggle" class="mobile" aria-label="Toggle navigation">☰</button><div id="crumb">Workspace / Dashboard</div><div class="top-actions"><button id="quickFind" class="ghost">Search catalog <kbd>/</kbd></button><span class="avatar">SS</span></div></header>
+    <main id="main" tabindex="-1"></main>
+  </div>
+  <dialog id="modal"><div class="modal-head"><h2 id="modalTitle"></h2><button id="closeModal" class="ghost" aria-label="Close dialog">✕</button></div><div id="modalBody"></div></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <input id="restoreInput" type="file" accept=".json,application/json" hidden>
+  <script src="catalog.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

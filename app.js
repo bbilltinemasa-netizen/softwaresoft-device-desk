@@ -1,0 +1,259 @@
+'use strict';
+const $=id=>document.getElementById(id);
+const catalog=window.DEVICE_CATALOG||[];
+const storageKey='softwaresoft.deviceDesk.v1';
+const fresh=()=>({version:1,settings:{business:'softwaresoft',currency:'XAF'},jobs:[],parts:[],invoices:[]});
+const statuses=['Received','Diagnosing','Awaiting parts','In repair','Ready','Collected'];
+const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
+const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
+const number=v=>Math.max(0,Number(v)||0);
+let state=fresh(),storageOK=true;
+function validState(s){
+  return s&&s.version===1&&s.settings&&typeof s.settings.business==='string'&&
+    ['XAF','XOF','USD','EUR','GBP','NGN'].includes(s.settings.currency)&&
+    ['jobs','parts','invoices'].every(k=>Array.isArray(s[k]))&&
+    s.jobs.every(j=>j&&typeof j.id==='string'&&typeof j.model==='string'&&statuses.includes(j.status))&&
+    s.parts.every(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&Number.isFinite(p.stock)&&p.stock>=0&&Number.isFinite(p.price)&&p.price>=0)&&
+    s.invoices.every(i=>i&&typeof i.id==='string'&&typeof i.number==='string'&&Array.isArray(i.lines)&&i.lines.every(l=>l&&typeof l.description==='string'&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0));
+}
+try{const raw=localStorage.getItem(storageKey);if(raw){const parsed=JSON.parse(raw);if(validState(parsed))state=parsed;else storageOK=false}}catch{storageOK=false}
+let current='Dashboard',catalogPage=0,toastTimer;
+function toast(message){$('toast').textContent=message;$('toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',3400)}
+function save(){try{localStorage.setItem(storageKey,JSON.stringify(state));storageOK=true;return true}catch{storageOK=false;toast('Browser storage unavailable. Export a backup before closing.');return false}}
+function el(tag,attrs={},...children){
+  const n=document.createElement(tag);
+  for(const [k,v] of Object.entries(attrs)){
+    if(k==='class')n.className=v;
+    else if(k.startsWith('on')&&typeof v==='function')n.addEventListener(k.slice(2),v);
+    else if(k==='text')n.textContent=v;
+    else if(k in n)n[k]=v;
+    else n.setAttribute(k,v);
+  }
+  for(const c of children.flat(Infinity))if(c!==null&&c!==undefined)n.append(c instanceof Node?c:document.createTextNode(String(c)));
+  return n;
+}
+const paths={
+  Dashboard:'M3 3h8v8H3z M13 3h8v5h-8z M13 10h8v11h-8z M3 13h8v8H3z',
+  'Phone catalog':'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M10 18h4',
+  'Repair jobs':'M14 6a5 5 0 0 0-6 6L3 17l4 4 5-5a5 5 0 0 0 6-6l-3 3-4-4z',
+  'Parts inventory':'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10',
+  Invoices:'M6 2h9l4 4v16l-3-2-4 2-4-2-3 2V3z M9 9h6 M9 13h6',
+  'Update resources':'M12 3v12 M7 10l5 5 5-5 M4 17v4h16v-4',
+  Settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M19 5l-2 2 M7 17l-2 2'
+};
+function icon(name){
+  const wrap=el('span',{class:'icon'}),ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),p=document.createElementNS(ns,'path');
+  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');p.setAttribute('d',paths[name]||paths.Dashboard);svg.append(p);wrap.append(svg);return wrap;
+}
+function btn(label,fn,cls=''){return el('button',{type:'button',class:cls,onclick:fn},label)}
+function money(v){return new Intl.NumberFormat('en',{style:'currency',currency:state.settings.currency,maximumFractionDigits:['XAF','XOF','NGN'].includes(state.settings.currency)?0:2}).format(number(v))}
+function total(lines){return lines.reduce((a,l)=>a+number(l.qty)*number(l.price),0)}
+function navigate(name){current=name;document.body.classList.remove('nav-open');render()}
+function nav(){
+  $('nav').replaceChildren(...Object.keys(paths).map(name=>{
+    const b=el('button',{type:'button',class:'navitem'+(current===name?' active':''),onclick:()=>navigate(name)},icon(name),name);
+    if(current===name)b.setAttribute('aria-current','page');return b;
+  }));
+  $('crumb').textContent='Workspace / '+current;
+}
+function heading(title,description,...actions){
+  return el('div',{class:'page-head'},el('div',{},el('div',{class:'eyebrow'},'Device Desk'),el('h1',{},title),el('p',{class:'lead'},description)),el('div',{class:'actions'},actions));
+}
+function panel(title,body,action){return el('section',{class:'panel'},el('div',{class:'panel-head'},el('h2',{},title),action),body)}
+function empty(title,description,action){return el('div',{class:'empty'},el('strong',{},title),el('p',{},description),action?el('div',{class:'form-actions'},action):null)}
+function badge(s){return el('span',{class:'badge '+(['Awaiting parts','Unpaid'].includes(s)?'warn':['Received','Diagnosing'].includes(s)?'neutral':'')},s)}
+function table(headers,rows){
+  return el('div',{class:'table-wrap'},el('table',{},el('thead',{},el('tr',{},headers.map(h=>el('th',{},h)))),el('tbody',{},rows.map(row=>el('tr',{},row.map(c=>el('td',{},c)))))));
+}
+function openModal(title,body){$('modalTitle').textContent=title;$('modalBody').replaceChildren(body);if(!$('modal').open)$('modal').showModal()}
+function closeModal(){$('modal').close()}
+$('closeModal').onclick=closeModal;
+function field(label,name,value='',type='text',opts={}){
+  let control;
+  if(type==='select')control=el('select',{name,required:!!opts.required},(opts.options||[]).map(o=>el('option',{value:typeof o==='string'?o:o.value},typeof o==='string'?o:o.label)));
+  else if(type==='textarea')control=el('textarea',{name,required:!!opts.required,placeholder:opts.placeholder||''});
+  else control=el('input',{name,type,required:!!opts.required,placeholder:opts.placeholder||'',...(type==='number'?{min:opts.min??0,step:opts.step??'any'}:{})});
+  control.value=value??'';
+  return el('div',{class:'field '+(opts.full?'full':'')},el('label',{},label,control));
+}
+function form(fields,submit,action='Save'){
+  const f=el('form',{},el('div',{class:'fields'},fields),el('div',{class:'form-actions'},btn('Cancel',closeModal,'ghost'),el('button',{type:'submit'},action)));
+  f.addEventListener('submit',e=>{e.preventDefault();submit(Object.fromEntries(new FormData(f)),f)});return f;
+}
+function update(message){const ok=save();closeModal();render();if(ok)toast(message)}
+function dashboard(){
+  const active=state.jobs.filter(j=>!['Collected','Ready'].includes(j.status)).length;
+  const ready=state.jobs.filter(j=>j.status==='Ready').length;
+  const paid=state.invoices.filter(i=>i.paid);
+  const month=today().slice(0,7),revenue=paid.filter(i=>i.paidDate?.startsWith(month)&&i.currency===state.settings.currency).reduce((a,i)=>a+total(i.lines),0);
+  const metric=(label,value,hint,ico)=>el('div',{class:'metric'},el('div',{class:'label'},label,icon(ico)),el('div',{class:'value'},value),el('div',{class:'hint'},hint));
+  const hero=el('section',{class:'hero'},el('div',{class:'eyebrow'},'softwaresoft workspace'),el('h1',{},'Device Desk'),el('p',{class:'lead'},'Your phone catalog, repairs and business records in one place.'),el('div',{class:'actions'},btn('+ New repair job',()=>jobForm()),btn('Explore catalog',()=>navigate('Phone catalog'),'ghost')));
+  const metrics=el('div',{class:'metrics'},metric('Active repairs',active,'Jobs in progress','Repair jobs'),metric('Ready for pickup',ready,'Awaiting collection','Dashboard'),metric('Paid this month',money(revenue),'Current currency only','Invoices'),metric('Parts in stock',state.parts.reduce((a,p)=>a+p.stock,0),'Total units','Parts inventory'));
+  const recent=state.jobs.length?jobTable([...state.jobs].reverse().slice(0,6)):empty('No repair jobs yet','Create a job to track a customer’s device.',btn('+ New repair job',()=>jobForm()));
+  const quick=el('div',{class:'quick-grid'},['Phone catalog','Repair jobs','Parts inventory','Invoices'].map(n=>el('button',{class:'quick-card',onclick:()=>navigate(n)},icon(n),el('strong',{},n),el('small',{},({'Phone catalog':'Find a model or chipset','Repair jobs':'Track work and status','Parts inventory':'Manage stock','Invoices':'Create and print bills'})[n]))));
+  return el('div',{},hero,metrics,el('div',{class:'grid2'},panel('Recent repair jobs',recent,btn('View all',()=>navigate('Repair jobs'),'ghost')),panel('Quick access',quick)));
+}
+function jobForm(job){
+  const j=job||{customer:'',contact:'',model:'',issue:'',status:'Received',date:today(),notes:'',labor:0};
+  const fields=[field('Customer name','customer',j.customer,'text',{required:true}),field('Contact number','contact',j.contact,'tel'),
+    field('Device model / code','model',j.model,'text',{required:true}),field('Status','status',j.status,'select',{options:statuses}),
+    field('Received date','date',j.date,'date',{required:true}),field('Labor charge','labor',j.labor,'number'),
+    field('Reported issue','issue',j.issue,'textarea',{required:true,full:true}),field('Internal notes','notes',j.notes,'textarea',{full:true})];
+  openModal(job?'Edit repair job':'New repair job',form(fields,d=>{
+    const record={...j,...d,labor:number(d.labor),id:job?.id||uid()};
+    if(job)state.jobs=state.jobs.map(x=>x.id===job.id?record:x);else state.jobs.push(record);
+    update('Repair job saved');
+  }));
+}
+function jobTable(jobs){return table(['Device','Customer','Status','Received',''],jobs.map(j=>[
+  j.model,j.customer,badge(j.status),j.date,el('div',{class:'row-actions'},btn('Edit',()=>jobForm(j),'ghost'),btn('Invoice',()=>invoiceForm(j),'subtle'))
+]));}
+function jobsView(){
+  const q=el('input',{type:'search',placeholder:'Search jobs or customers'}),s=el('select',{},el('option',{value:''},'All statuses'),statuses.map(x=>el('option',{value:x},x))),list=el('div');
+  const draw=()=>{const term=q.value.toLowerCase(),rows=[...state.jobs].reverse().filter(j=>[j.customer,j.model,j.issue].join(' ').toLowerCase().includes(term)&&(!s.value||j.status===s.value));list.replaceChildren(rows.length?jobTable(rows):empty('No matching jobs','Add a repair job or change the filters.'))};
+  q.oninput=draw;s.onchange=draw;draw();
+  return el('div',{},heading('Repair jobs','Track devices from intake to collection.',btn('+ New repair job',()=>jobForm())),panel('Job register',el('div',{},el('div',{class:'toolbar'},q,s),list)));
+}
+function partForm(part){
+  const p=part||{name:'',model:'',stock:0,price:0};
+  openModal(part?'Edit part':'Add part',form([field('Part name','name',p.name,'text',{required:true}),field('Compatible model / code','model',p.model,'text'),
+    field('Quantity in stock','stock',p.stock,'number',{step:1}),field('Selling price per unit','price',p.price,'number')],d=>{
+    const record={...p,...d,id:part?.id||uid(),stock:Math.floor(number(d.stock)),price:number(d.price)};
+    if(part)state.parts=state.parts.map(x=>x.id===part.id?record:x);else state.parts.push(record);
+    update('Part saved');
+  }));
+}
+function partsView(){
+  const q=el('input',{type:'search',placeholder:'Find part or compatible model'}),list=el('div');
+  const draw=()=>{const rows=state.parts.filter(p=>(p.name+' '+p.model).toLowerCase().includes(q.value.toLowerCase()));list.replaceChildren(rows.length?table(['Part','Compatible model','Stock','Unit price',''],rows.map(p=>[p.name,p.model||'—',badge(p.stock===0?'Out of stock':p.stock+' units'),money(p.price),btn('Edit',()=>partForm(p),'ghost')])):empty('No parts found','Add parts and their compatible models to your inventory.'))};
+  q.oninput=draw;draw();return el('div',{},heading('Parts inventory','Track quantities and manually recorded compatibility.',btn('+ Add part',()=>partForm())),panel('Stock register',el('div',{},el('div',{class:'toolbar'},q),list)));
+}
+function invoiceForm(job){
+  const existing=state.invoices.find(i=>i.jobId===job.id);
+  if(existing){invoiceDetail(existing);return}
+  const lines=[],lineBox=el('div'),amount=el('div',{class:'invoice-total'}),error=el('p',{class:'muted',role:'alert'});
+  const labor=field('Labor charge','labor',job.labor||0,'number');
+  const laborInput=labor.querySelector('input');
+  const picker=el('select',{'aria-label':'Select inventory part'},el('option',{value:''},'Select a part'),state.parts.filter(p=>p.stock>0).map(p=>el('option',{value:p.id},p.name+' · '+money(p.price))));
+  const qty=el('input',{type:'number',min:1,step:1,value:1,'aria-label':'Part quantity'});
+  function draw(){
+    lineBox.replaceChildren(...lines.map((l,i)=>el('div',{class:'parts-line'},el('div',{},l.description,el('small',{},' · '+money(l.price))),el('span',{},'× '+l.qty),btn('Remove',()=>{lines.splice(i,1);draw()},'ghost'))));
+    amount.textContent='Total '+money(number(laborInput.value)+total(lines));
+  }
+  laborInput.oninput=draw;
+  const add=btn('Add part',()=>{
+    const p=state.parts.find(x=>x.id===picker.value),n=Number(qty.value);
+    if(!p||!Number.isInteger(n)||n<1){error.textContent='Select a part and a valid quantity.';return}
+    const used=lines.filter(l=>l.partId===p.id).reduce((a,l)=>a+l.qty,0);
+    if(used+n>p.stock){error.textContent='The requested quantity exceeds available stock.';return}
+    lines.push({partId:p.id,description:p.name,qty:n,price:p.price});error.textContent='';draw();picker.value='';qty.value=1;
+  },'subtle');
+  const f=el('form',{},el('div',{class:'notice'},'Job: '+job.model+' · '+job.customer+'. Saving an invoice deducts the selected parts from stock.'),labor,
+    el('div',{class:'field'},el('label',{},'Inventory part'),el('div',{class:'parts-line'},picker,qty,add)),error,lineBox,amount,
+    el('div',{class:'form-actions'},btn('Cancel',closeModal,'ghost'),el('button',{type:'submit'},'Create invoice')));
+  f.onsubmit=e=>{
+    e.preventDefault();
+    if(state.invoices.some(i=>i.jobId===job.id)){error.textContent='An invoice already exists for this job.';return}
+    for(const p of state.parts){
+      if(lines.filter(l=>l.partId===p.id).reduce((a,l)=>a+l.qty,0)>p.stock){error.textContent='Stock has changed. Review the selected parts.';return}
+    }
+    const finalLines=[...(number(laborInput.value)>0?[{description:'Labor',qty:1,price:number(laborInput.value)}]:[]),...lines];
+    if(!finalLines.length){error.textContent='Add a labor charge or at least one part.';return}
+    const year=today().slice(0,4),prefix='INV-'+year+'-';let sequence=1;
+    const used=new Set(state.invoices.map(i=>i.number));while(used.has(prefix+String(sequence).padStart(4,'0')))sequence++;
+    const inv={id:uid(),number:prefix+String(sequence).padStart(4,'0'),jobId:job.id,customer:job.customer,model:job.model,date:today(),currency:state.settings.currency,business:state.settings.business,lines:finalLines,paid:false,paidDate:''};
+    for(const l of lines){const p=state.parts.find(x=>x.id===l.partId);if(p)p.stock-=l.qty}
+    state.invoices.push(inv);save();render();invoiceDetail(inv);toast('Invoice created');
+  };
+  draw();openModal('Create invoice',f);
+}
+function invoiceMoney(v,currency){
+  return new Intl.NumberFormat('en',{style:'currency',currency:currency||state.settings.currency,maximumFractionDigits:['XAF','XOF','NGN'].includes(currency)?0:2}).format(number(v));
+}
+function invoiceDetail(i){
+  const sheet=el('section',{class:'invoice-sheet'},el('h2',{},i.business||state.settings.business),el('p',{},'Invoice '+i.number),
+    el('hr'),el('p',{},'Customer · '+i.customer),el('p',{},'Device · '+i.model),el('p',{},'Date · '+i.date),
+    el('p',{},'Status · '+(i.paid?'Paid '+(i.paidDate||''):'Unpaid')),
+    table(['Description','Qty','Unit price','Amount'],i.lines.map(l=>[l.description,l.qty,invoiceMoney(l.price,i.currency),invoiceMoney(l.qty*l.price,i.currency)])),
+    el('div',{class:'invoice-total'},'Total '+invoiceMoney(total(i.lines),i.currency)));
+  const actions=el('div',{class:'form-actions'},btn('Print / PDF',()=>window.print(),'ghost'),
+    !i.paid?btn('Mark paid',()=>{i.paid=true;i.paidDate=today();save();render();invoiceDetail(i);toast('Payment recorded')}):null);
+  openModal(i.number,el('div',{},sheet,actions));
+}
+function invoicesView(){
+  const choose=()=>{
+    const eligible=state.jobs.filter(j=>!state.invoices.some(i=>i.jobId===j.id));
+    if(!eligible.length){openModal('Create invoice',empty('No uninvoiced jobs','Create a repair job first.',btn('New repair job',()=>jobForm())));return}
+    const f=el('form',{},field('Repair job','job',eligible[0].id,'select',{options:eligible.map(j=>({value:j.id,label:j.model+' · '+j.customer}))}),
+      el('div',{class:'form-actions'},el('button',{type:'submit'},'Continue')));
+    f.onsubmit=e=>{e.preventDefault();const job=state.jobs.find(j=>j.id===f.elements.job.value);if(job)invoiceForm(job)};
+    openModal('Select repair job',f);
+  };
+  const rows=[...state.invoices].reverse().map(i=>[i.number,i.customer,i.date,invoiceMoney(total(i.lines),i.currency),badge(i.paid?'Paid':'Unpaid'),btn('View',()=>invoiceDetail(i),'ghost')]);
+  return el('div',{},heading('Invoices','Create, print and track payments for repair jobs.',btn('+ Create invoice',choose)),
+    panel('Invoice register',rows.length?table(['Invoice','Customer','Date','Total','Status',''],rows):empty('No invoices yet','Create an invoice from a repair job.')));
+}
+function catalogView(){
+  const q=el('input',{type:'search',placeholder:'Search model, code or chipset','aria-label':'Search phone catalog'});
+  const brands=[...new Set(catalog.map(p=>p.brand))].sort((a,b)=>a.localeCompare(b));
+  const brand=el('select',{'aria-label':'Filter by brand'},el('option',{value:''},'All brands'),brands.map(b=>el('option',{value:b},b)));
+  const results=el('div'),count=el('p',{class:'muted'}),pager=el('div',{class:'pager'});let matches=catalog;
+  const pageSize=30;
+  function draw(){
+    const pages=Math.max(1,Math.ceil(matches.length/pageSize));catalogPage=Math.min(catalogPage,pages-1);
+    count.textContent=matches.length.toLocaleString()+' entries';
+    results.replaceChildren(matches.length?table(['Brand','Model','Model code','Chipset',''],matches.slice(catalogPage*pageSize,(catalogPage+1)*pageSize).map(p=>[
+      p.brand,p.model,p.code||'—',p.chip||'—',btn('Details',()=>openModal(p.brand+' '+p.model,
+        el('dl',{class:'detail-list'},el('dt',{},'Brand'),el('dd',{},p.brand),el('dt',{},'Model'),el('dd',{},p.model),el('dt',{},'Model codes'),el('dd',{},p.code||'Not recorded'),el('dt',{},'Chipset'),el('dd',{},p.chip||'Not recorded'))),'ghost')
+    ])):empty('No matching devices','Try a different model, code or chipset.'));
+    const prev=btn('Previous',()=>{catalogPage--;draw()},'ghost'),next=btn('Next',()=>{catalogPage++;draw()},'ghost');
+    prev.disabled=catalogPage===0;next.disabled=catalogPage>=pages-1;
+    pager.replaceChildren(prev,el('span',{},'Page '+(catalogPage+1)+' of '+pages),next);
+  }
+  function filter(){const terms=q.value.toLowerCase().trim().split(/\s+/).filter(Boolean);matches=catalog.filter(p=>(!brand.value||p.brand===brand.value)&&terms.every(t=>[p.brand,p.model,p.code,p.chip].join(' ').toLowerCase().includes(t)));catalogPage=0;draw()}
+  q.oninput=filter;brand.onchange=filter;draw();
+  const view=el('div',{},heading('Phone catalog','Search model names, identifiers and chipsets. Regional variants may differ.'),
+    panel('Device directory',el('div',{},el('div',{class:'toolbar'},q,brand),count,results,pager)));
+  view.focusSearch=()=>q.focus();return view;
+}
+function resourcesView(){
+  const link=(title,description,url)=>el('div',{class:'quick-card'},el('strong',{},title),el('small',{},description),el('a',{href:url,target:'_blank',rel:'noopener noreferrer'},'Open Apple resource ↗'));
+  return el('div',{},heading('Update resources','Official Apple information for iPhone and iPad updates.'),
+    panel('Apple resources',el('div',{class:'quick-grid'},
+      link('Windows · Apple Devices','Apple’s guide to updating with a Windows PC.','https://support.apple.com/guide/devices-windows/update-the-software-on-your-apple-device-mchl0e5e3d56/windows'),
+      link('Mac · Finder','Apple’s guide to updating with Finder.','https://support.apple.com/109046'),
+      link('Software lookup','Apple’s public software release metadata.','https://gdmf.apple.com/v2/pmv'),
+      link('Wireless updates','Apple’s support site for device updates.','https://support.apple.com/guide/iphone/update-ios-iph3e504502/ios')
+    )),el('div',{class:'notice'},'Update availability depends on the device. Apple’s tools handle device updates. Device Desk does not install firmware.'));
+}
+function downloadBackup(){
+  const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob);
+  const a=el('a',{href:url,download:'softwaresoft-device-desk-'+today()+'.json'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function settingsView(){
+  const settingsForm=el('form',{},el('div',{class:'fields'},field('Business name','business',state.settings.business,'text',{required:true}),
+    field('Currency','currency',state.settings.currency,'select',{options:['XAF','XOF','USD','EUR','GBP','NGN']})),
+    el('div',{class:'form-actions'},el('button',{type:'submit'},'Save settings')));
+  settingsForm.onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(settingsForm));state.settings={business:d.business,currency:d.currency};if(save())toast('Settings saved');render()};
+  return el('div',{class:'settings-grid'},heading('Settings','Manage your workspace and backups.'),
+    panel('Business details',settingsForm),panel('Backup and restore',el('div',{},el('p',{class:'lead'},'Backups contain customer and business records. Keep them in a private location. Restoring replaces this browser’s workspace.'),
+      el('div',{class:'form-actions'},btn('Export backup',downloadBackup,'ghost'),btn('Restore backup',()=>$('restoreInput').click())))));
+}
+$('restoreInput').onchange=async e=>{
+  const file=e.target.files[0];e.target.value='';if(!file)return;
+  try{
+    const imported=JSON.parse(await file.text());if(!validState(imported))throw Error('Invalid backup');
+    if(!confirm('Replace this browser’s current workspace with the selected backup?'))return;
+    state=imported;save();render();toast('Backup restored');
+  }catch{toast('Could not restore this file. Select a Device Desk JSON backup.')}
+};
+function render(){
+  nav();const views={'Dashboard':dashboard,'Phone catalog':catalogView,'Repair jobs':jobsView,'Parts inventory':partsView,'Invoices':invoicesView,'Update resources':resourcesView,'Settings':settingsView};
+  const view=views[current]();$('main').replaceChildren(view);
+  if(!storageOK)$('main').prepend(el('div',{class:'notice'},'Browser storage could not be read or saved. Export a backup before closing.'));
+}
+function quickFind(){navigate('Phone catalog');$('main').firstElementChild?.focusSearch?.()}
+$('quickFind').onclick=quickFind;
+$('menuToggle').onclick=()=>document.body.classList.toggle('nav-open');
+document.addEventListener('keydown',e=>{if(e.key==='/'&&!$('modal').open&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)){e.preventDefault();quickFind()}});
+render();
