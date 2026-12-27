@@ -11,9 +11,8 @@ open **index.html** in a modern browser. No installation is required.
 
 - Search 20,810 phone catalog entries by model, code or chipset.
 - Record repair jobs, customer contacts, status, notes and labor charges.
-- Maintain a parts register with quantities, prices and compatible models.
-- Create invoices from jobs, deduct selected parts from stock on creation,
-  mark invoices paid and print or save as PDF using the browser.
+- Create service invoices from jobs, mark invoices paid, print or save as PDF,
+  and share invoice messages on WhatsApp.
 - View dashboard totals and Apple’s official update resources.
 - Export and restore a JSON workspace backup from Settings.
 

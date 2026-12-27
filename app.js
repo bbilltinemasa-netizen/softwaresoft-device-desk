@@ -36,7 +36,6 @@ const paths={
   Dashboard:'M3 3h8v8H3z M13 3h8v5h-8z M13 10h8v11h-8z M3 13h8v8H3z',
   'Phone catalog':'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M10 18h4',
   'Repair jobs':'M14 6a5 5 0 0 0-6 6L3 17l4 4 5-5a5 5 0 0 0 6-6l-3 3-4-4z',
-  'Parts inventory':'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5 M12 12v10',
   Invoices:'M6 2h9l4 4v16l-3-2-4 2-4-2-3 2V3z M9 9h6 M9 13h6',
   'Update resources':'M12 3v12 M7 10l5 5 5-5 M4 17v4h16v-4',
   Settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M19 5l-2 2 M7 17l-2 2'
@@ -88,16 +87,16 @@ function dashboard(){
   const month=today().slice(0,7),revenue=paid.filter(i=>i.paidDate?.startsWith(month)&&i.currency===state.settings.currency).reduce((a,i)=>a+total(i.lines),0);
   const metric=(label,value,hint,ico)=>el('div',{class:'metric'},el('div',{class:'label'},label,icon(ico)),el('div',{class:'value'},value),el('div',{class:'hint'},hint));
   const hero=el('section',{class:'hero'},el('div',{class:'eyebrow'},'softwaresoft workspace'),el('h1',{},'Device Desk'),el('p',{class:'lead'},'Your phone catalog, repairs and business records in one place.'),el('div',{class:'actions'},btn('+ New repair job',()=>jobForm()),btn('Explore catalog',()=>navigate('Phone catalog'),'ghost')));
-  const metrics=el('div',{class:'metrics'},metric('Active repairs',active,'Jobs in progress','Repair jobs'),metric('Ready for pickup',ready,'Awaiting collection','Dashboard'),metric('Paid this month',money(revenue),'Current currency only','Invoices'),metric('Parts in stock',state.parts.reduce((a,p)=>a+p.stock,0),'Total units','Parts inventory'));
+  const metrics=el('div',{class:'metrics'},metric('Active repairs',active,'Jobs in progress','Repair jobs'),metric('Ready for pickup',ready,'Awaiting collection','Dashboard'),metric('Paid this month',money(revenue),'Current currency only','Invoices'));
   const recent=state.jobs.length?jobTable([...state.jobs].reverse().slice(0,6)):empty('No repair jobs yet','Create a job to track a customer’s device.',btn('+ New repair job',()=>jobForm()));
-  const quick=el('div',{class:'quick-grid'},['Phone catalog','Repair jobs','Parts inventory','Invoices'].map(n=>el('button',{class:'quick-card',onclick:()=>navigate(n)},icon(n),el('strong',{},n),el('small',{},({'Phone catalog':'Find a model or chipset','Repair jobs':'Track work and status','Parts inventory':'Manage stock','Invoices':'Create and print bills'})[n]))));
+  const quick=el('div',{class:'quick-grid'},['Phone catalog','Repair jobs','Invoices'].map(n=>el('button',{class:'quick-card',onclick:()=>navigate(n)},icon(n),el('strong',{},n),el('small',{},({'Phone catalog':'Find a model or chipset','Repair jobs':'Track work and status','Invoices':'Create and print bills'})[n]))));
   return el('div',{},hero,metrics,el('div',{class:'grid2'},panel('Recent repair jobs',recent,btn('View all',()=>navigate('Repair jobs'),'ghost')),panel('Quick access',quick)));
 }
 function jobForm(job){
   const j=job||{customer:'',contact:'',model:'',issue:'',status:'Received',date:today(),notes:'',labor:0};
   const fields=[field('Customer name','customer',j.customer,'text',{required:true}),field('Contact number','contact',j.contact,'tel'),
     field('Device model / code','model',j.model,'text',{required:true}),field('Status','status',j.status,'select',{options:statuses}),
-    field('Received date','date',j.date,'date',{required:true}),field('Labor charge','labor',j.labor,'number'),
+    field('Received date','date',j.date,'date',{required:true}),field('Service charge','labor',j.labor,'number'),
     field('Reported issue','issue',j.issue,'textarea',{required:true,full:true}),field('Internal notes','notes',j.notes,'textarea',{full:true})];
   openModal(job?'Edit repair job':'New repair job',form(fields,d=>{
     const record={...j,...d,labor:number(d.labor),id:job?.id||uid()};
@@ -114,55 +113,25 @@ function jobsView(){
   q.oninput=draw;s.onchange=draw;draw();
   return el('div',{},heading('Repair jobs','Track devices from intake to collection.',btn('+ New repair job',()=>jobForm())),panel('Job register',el('div',{},el('div',{class:'toolbar'},q,s),list)));
 }
-function partForm(part){
-  const p=part||{name:'',model:'',stock:0,price:0};
-  openModal(part?'Edit part':'Add part',form([field('Part name','name',p.name,'text',{required:true}),field('Compatible model / code','model',p.model,'text'),
-    field('Quantity in stock','stock',p.stock,'number',{step:1}),field('Selling price per unit','price',p.price,'number')],d=>{
-    const record={...p,...d,id:part?.id||uid(),stock:Math.floor(number(d.stock)),price:number(d.price)};
-    if(part)state.parts=state.parts.map(x=>x.id===part.id?record:x);else state.parts.push(record);
-    update('Part saved');
-  }));
-}
-function partsView(){
-  const q=el('input',{type:'search',placeholder:'Find part or compatible model'}),list=el('div');
-  const draw=()=>{const rows=state.parts.filter(p=>(p.name+' '+p.model).toLowerCase().includes(q.value.toLowerCase()));list.replaceChildren(rows.length?table(['Part','Compatible model','Stock','Unit price',''],rows.map(p=>[p.name,p.model||'—',badge(p.stock===0?'Out of stock':p.stock+' units'),money(p.price),btn('Edit',()=>partForm(p),'ghost')])):empty('No parts found','Add parts and their compatible models to your inventory.'))};
-  q.oninput=draw;draw();return el('div',{},heading('Parts inventory','Track quantities and manually recorded compatibility.',btn('+ Add part',()=>partForm())),panel('Stock register',el('div',{},el('div',{class:'toolbar'},q),list)));
-}
 function invoiceForm(job){
   const existing=state.invoices.find(i=>i.jobId===job.id);
   if(existing){invoiceDetail(existing);return}
-  const lines=[],lineBox=el('div'),amount=el('div',{class:'invoice-total'}),error=el('p',{class:'muted',role:'alert'});
-  const labor=field('Labor charge','labor',job.labor||0,'number');
-  const laborInput=labor.querySelector('input');
-  const picker=el('select',{'aria-label':'Select inventory part'},el('option',{value:''},'Select a part'),state.parts.filter(p=>p.stock>0).map(p=>el('option',{value:p.id},p.name+' · '+money(p.price))));
-  const qty=el('input',{type:'number',min:1,step:1,value:1,'aria-label':'Part quantity'});
-  function draw(){
-    lineBox.replaceChildren(...lines.map((l,i)=>el('div',{class:'parts-line'},el('div',{},l.description,el('small',{},' · '+money(l.price))),el('span',{},'× '+l.qty),btn('Remove',()=>{lines.splice(i,1);draw()},'ghost'))));
-    amount.textContent='Total '+money(number(laborInput.value)+total(lines));
-  }
-  laborInput.oninput=draw;
-  const add=btn('Add part',()=>{
-    const p=state.parts.find(x=>x.id===picker.value),n=Number(qty.value);
-    if(!p||!Number.isInteger(n)||n<1){error.textContent='Select a part and a valid quantity.';return}
-    const used=lines.filter(l=>l.partId===p.id).reduce((a,l)=>a+l.qty,0);
-    if(used+n>p.stock){error.textContent='The requested quantity exceeds available stock.';return}
-    lines.push({partId:p.id,description:p.name,qty:n,price:p.price});error.textContent='';draw();picker.value='';qty.value=1;
-  },'subtle');
-  const f=el('form',{},el('div',{class:'notice'},'Job: '+job.model+' · '+job.customer+'. Saving an invoice deducts the selected parts from stock.'),labor,
-    el('div',{class:'field'},el('label',{},'Inventory part'),el('div',{class:'parts-line'},picker,qty,add)),error,lineBox,amount,
+  const amount=el('div',{class:'invoice-total'}),error=el('p',{class:'muted',role:'alert'});
+  const charge=field('Service charge','charge',job.labor||0,'number',{required:true});
+  const chargeInput=charge.querySelector('input');
+  const draw=()=>{amount.textContent='Total '+money(number(chargeInput.value))};
+  chargeInput.oninput=draw;
+  const f=el('form',{},el('div',{class:'notice'},'Job: '+job.model+' · '+job.customer),charge,error,amount,
     el('div',{class:'form-actions'},btn('Cancel',closeModal,'ghost'),el('button',{type:'submit'},'Create invoice')));
   f.onsubmit=e=>{
     e.preventDefault();
     if(state.invoices.some(i=>i.jobId===job.id)){error.textContent='An invoice already exists for this job.';return}
-    for(const p of state.parts){
-      if(lines.filter(l=>l.partId===p.id).reduce((a,l)=>a+l.qty,0)>p.stock){error.textContent='Stock has changed. Review the selected parts.';return}
-    }
-    const finalLines=[...(number(laborInput.value)>0?[{description:'Labor',qty:1,price:number(laborInput.value)}]:[]),...lines];
-    if(!finalLines.length){error.textContent='Add a labor charge or at least one part.';return}
+    const value=number(chargeInput.value);
+    if(!Number.isFinite(value)||value<=0){error.textContent='Enter a valid service charge.';return}
+    const finalLines=[{description:'Service charge',qty:1,price:value}];
     const year=today().slice(0,4),prefix='INV-'+year+'-';let sequence=1;
     const used=new Set(state.invoices.map(i=>i.number));while(used.has(prefix+String(sequence).padStart(4,'0')))sequence++;
     const inv={id:uid(),number:prefix+String(sequence).padStart(4,'0'),jobId:job.id,customer:job.customer,model:job.model,date:today(),currency:state.settings.currency,business:state.settings.business,lines:finalLines,paid:false,paidDate:''};
-    for(const l of lines){const p=state.parts.find(x=>x.id===l.partId);if(p)p.stock-=l.qty}
     state.invoices.push(inv);const saved=save();render();invoiceDetail(inv);if(saved)toast('Invoice created');
   };
   draw();openModal('Create invoice',f);
@@ -270,7 +239,7 @@ $('restoreInput').onchange=async e=>{
   }catch{toast('Could not restore this file. Select a Device Desk JSON backup.')}
 };
 function render(){
-  nav();const views={'Dashboard':dashboard,'Phone catalog':catalogView,'Repair jobs':jobsView,'Parts inventory':partsView,'Invoices':invoicesView,'Update resources':resourcesView,'Settings':settingsView};
+  nav();const views={'Dashboard':dashboard,'Phone catalog':catalogView,'Repair jobs':jobsView,'Invoices':invoicesView,'Update resources':resourcesView,'Settings':settingsView};
   const view=views[current]();$('main').replaceChildren(view);
   if(!storageOK)$('main').prepend(el('div',{class:'notice'},'Browser storage could not be read or saved. Export a backup before closing.'));
 }
