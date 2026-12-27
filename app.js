@@ -3,7 +3,8 @@ const $=id=>document.getElementById(id);
 const catalog=window.DEVICE_CATALOG||[];
 const storageKey='softwaresoft.deviceDesk.v1';
 const fresh=()=>({version:1,settings:{business:'softwaresoft',currency:'XAF'},jobs:[],parts:[],invoices:[]});
-const statuses=['Received','Diagnosing','Awaiting parts','In repair','Ready','Collected'];
+const statuses=['Received','Diagnosing','Awaiting parts','In repair','Pending','Ready','Collected','Not available'];
+const outcomes=['Completed','Pending','Not available'];
 const authorizationStatement='I confirm that I own this device or have the owner’s permission to request the service described above. I authorize softwaresoft to perform only that agreed service. I understand that softwaresoft does not knowingly assist with stolen devices or unauthorized requests.';
 const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
@@ -14,6 +15,7 @@ function validState(s){
     ['XAF','XOF','USD','EUR','GBP','NGN'].includes(s.settings.currency)&&
     ['jobs','parts','invoices'].every(k=>Array.isArray(s[k]))&&
     s.jobs.every(j=>j&&typeof j.id==='string'&&typeof j.model==='string'&&statuses.includes(j.status)&&
+      (!j.outcomes||Array.isArray(j.outcomes)&&j.outcomes.every(o=>o&&outcomes.includes(o.status)&&typeof o.number==='string'&&typeof o.date==='string'))&&
       (!j.signature||Array.isArray(j.signature)&&j.signature.every(stroke=>Array.isArray(stroke)&&stroke.every(p=>Array.isArray(p)&&p.length===2&&p.every(v=>Number.isFinite(v)&&v>=0&&v<=1)))))&&
     s.parts.every(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&Number.isFinite(p.stock)&&p.stock>=0&&Number.isFinite(p.price)&&p.price>=0)&&
     s.invoices.every(i=>i&&typeof i.id==='string'&&typeof i.number==='string'&&Array.isArray(i.lines)&&i.lines.every(l=>l&&typeof l.description==='string'&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0));
@@ -83,7 +85,7 @@ function form(fields,submit,action='Save'){
 }
 function update(message){const ok=save();closeModal();render();if(ok)toast(message)}
 function dashboard(){
-  const active=state.jobs.filter(j=>!['Collected','Ready'].includes(j.status)).length;
+  const active=state.jobs.filter(j=>!['Collected','Ready','Not available'].includes(j.status)).length;
   const ready=state.jobs.filter(j=>j.status==='Ready').length;
   const paid=state.invoices.filter(i=>i.paid);
   const month=today().slice(0,7),revenue=paid.filter(i=>i.paidDate?.startsWith(month)&&i.currency===state.settings.currency).reduce((a,i)=>a+total(i.lines),0);
@@ -159,7 +161,7 @@ function receiptDetail(j){
   if(j.authorization)sheet.append(el('p',{},'Ownership and authorization'),el('p',{},j.authorization));
   if(j.signature?.length){const canvas=el('canvas',{width:600,height:180,class:'signature-display'});drawSignature(canvas,j.signature);sheet.append(el('p',{},'Client signature · '+(j.signedAt||'')),canvas)}
   openModal('Service receipt',el('div',{},sheet,el('div',{class:'form-actions'},btn('Send on WhatsApp',()=>shareReceipt(j)),
-    btn('Print / PDF',()=>window.print(),'ghost'),btn('Edit',()=>jobForm(j),'ghost'))));
+    btn('Print / PDF',()=>window.print(),'ghost'),btn('Issue outcome',()=>issueOutcome(j),'subtle'),btn('Edit',()=>jobForm(j),'ghost'))));
 }
 function receiptWhatsAppText(j){
   const currency=j.receiptCurrency||state.settings.currency,deposit=j.deposit||0;
@@ -187,8 +189,63 @@ function shareReceipt(j){
       openReceiptWhatsApp(j,number);
     }))));
 }
+function issueOutcome(j){
+  const previous=j.outcomes?.[j.outcomes.length-1];
+  const status=el('select',{'aria-label':'Service outcome'},outcomes.map(v=>el('option',{value:v},v)));
+  status.value=previous?.status||'Completed';
+  const note=el('textarea',{placeholder:'Message the client can see','aria-label':'Client message'});note.value='';
+  const f=el('form',{},el('p',{class:'notice'},'Staff workspace · '+j.customer+' · '+j.model),
+    el('div',{class:'field'},el('label',{},'Service outcome',status)),
+    el('div',{class:'field'},el('label',{},'Client message (optional)',note)),
+    el('p',{class:'muted'},'Issuing creates a client receipt you can print or share on WhatsApp.'),
+    el('div',{class:'form-actions'},btn('Cancel',closeModal,'ghost'),el('button',{type:'submit'},'Issue client receipt')));
+  f.onsubmit=e=>{
+    e.preventDefault();if(!outcomes.includes(status.value))return;
+    const history=j.outcomes||[],entry={number:(j.receiptNumber||'REC-'+j.id.slice(0,8))+'-O'+(history.length+1),
+      status:status.value,message:note.value.trim(),date:today(),currency:j.receiptCurrency||state.settings.currency,
+      customer:j.customer,model:j.model,service:j.issue,amount:j.labor,deposit:j.deposit||0,business:state.settings.business};
+    j.outcomes=[...history,entry];j.status=entry.status==='Completed'?'Ready':entry.status==='Pending'?'Pending':'Not available';
+    const saved=save();render();outcomeDetail(j,entry);if(saved)toast('Client receipt issued');
+  };
+  openModal('Issue service outcome',f);
+}
+function outcomeText(j,o){
+  const lines=[o.business||state.settings.business,'Service outcome receipt '+o.number,'Date: '+o.date,'Client: '+(o.customer||j.customer),
+    'Device: '+(o.model||j.model),'Service: '+(o.service??j.issue??''),'Outcome: '+o.status];
+  if(o.message)lines.push('Message: '+o.message);
+  const amount=o.amount??j.labor,deposit=o.deposit??j.deposit??0;
+  lines.push('Agreed amount: '+invoiceMoney(amount,o.currency),'Deposit: '+invoiceMoney(deposit,o.currency));
+  if(o.status==='Completed')lines.push('Balance: '+invoiceMoney(Math.max(0,amount-deposit),o.currency));
+  return lines.join('\n');
+}
+function shareOutcome(j,o){
+  const message=outcomeText(j,o),digits=whatsappDigits(j.contact);
+  const open=n=>window.open('https://wa.me/'+n+'?text='+encodeURIComponent(message),'_blank','noopener,noreferrer');
+  if(digits){open(digits);return}
+  const phone=el('input',{type:'tel',placeholder:'e.g. +237 674 286 312','aria-label':'Client WhatsApp number'});
+  phone.value=j.contact||'';const error=el('p',{class:'muted',role:'alert'});
+  openModal('Send outcome on WhatsApp',el('div',{},el('p',{class:'muted'},'Enter the client number with country code.'),
+    el('div',{class:'field'},el('label',{},'Client WhatsApp number',phone)),error,
+    el('div',{class:'form-actions'},btn('Back',()=>outcomeDetail(j,o),'ghost'),btn('Open WhatsApp',()=>{
+      const n=whatsappDigits(phone.value);if(!n){error.textContent='Enter a valid international number.';return}open(n);
+    }))));
+}
+function outcomeDetail(j,o){
+  const currency=o.currency||state.settings.currency,amount=o.amount??j.labor,deposit=o.deposit??j.deposit??0;
+  const sheet=el('section',{class:'invoice-sheet'},el('h2',{},o.business||state.settings.business),
+    el('p',{},'Service outcome receipt '+o.number),el('hr'),el('p',{},'Date · '+o.date),
+    el('p',{},'Client · '+(o.customer||j.customer)),el('p',{},'Device · '+(o.model||j.model)),el('p',{},'Service · '+(o.service??j.issue??'—')),
+    el('p',{},'Outcome · '+o.status),o.message?el('p',{},'Message · '+o.message):null,
+    el('p',{},'Agreed amount · '+invoiceMoney(amount,currency)),el('p',{},'Deposit · '+invoiceMoney(deposit,currency)),
+    o.status==='Completed'?el('p',{},'Balance · '+invoiceMoney(Math.max(0,amount-deposit),currency)):null);
+  openModal('Client outcome receipt',el('div',{},sheet,el('div',{class:'form-actions'},
+    btn('Send on WhatsApp',()=>shareOutcome(j,o)),btn('Print / PDF',()=>window.print(),'ghost'),
+    btn('Staff controls',()=>issueOutcome(j),'ghost'))));
+}
 function jobTable(jobs){return table(['Device','Customer','Status','Received',''],jobs.map(j=>[
-  j.model,j.customer,badge(j.status),j.date,el('div',{class:'row-actions'},btn('Receipt',()=>receiptDetail(j),'ghost'),btn('Edit',()=>jobForm(j),'ghost'),btn('Invoice',()=>invoiceForm(j),'subtle'))
+  j.model,j.customer,badge(j.status),j.date,el('div',{class:'row-actions'},btn('Intake receipt',()=>receiptDetail(j),'ghost'),
+    btn('Issue outcome',()=>issueOutcome(j),'subtle'),j.outcomes?.length?btn('Latest outcome',()=>outcomeDetail(j,j.outcomes[j.outcomes.length-1]),'ghost'):null,
+    btn('Edit',()=>jobForm(j),'ghost'),btn('Invoice',()=>invoiceForm(j),'ghost'))
 ]));}
 function jobsView(){
   const q=el('input',{type:'search',placeholder:'Search jobs or customers'}),s=el('select',{},el('option',{value:''},'All statuses'),statuses.map(x=>el('option',{value:x},x))),list=el('div');
