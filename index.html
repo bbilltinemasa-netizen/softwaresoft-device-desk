@@ -3,34 +3,41 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#182322">
-  <title>soft Device Desk | Phone Catalog &amp; Repair Workspace</title>
-  <meta name="description" content="soft Device Desk helps phone repair shops search a phone catalog, register repair jobs, issue receipts, track service outcomes and prepare invoices.">
+  <meta name="theme-color" content="#202a29">
+  <title>softwaresoft Incorporated | Systems — Device Desk</title>
+  <meta name="description" content="softwaresoft Device Desk helps phone repair teams search device models, register jobs, issue receipts, share invoices and track service outcomes.">
   <meta name="robots" content="index, follow, max-image-preview:large">
   <link rel="canonical" href="https://bbilltinemasa-netizen.github.io/softwaresoft-device-desk/">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="soft Device Desk | Phone Catalog &amp; Repair Workspace">
+  <meta property="og:title" content="softwaresoft Incorporated | Systems — Device Desk">
   <meta property="og:description" content="Search phone models and manage repair intake, receipts, service outcomes and invoices.">
   <meta property="og:url" content="https://bbilltinemasa-netizen.github.io/softwaresoft-device-desk/">
-  <link rel="stylesheet" href="style.css?v=20261227-12">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Device Desk">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="stylesheet" href="style.css?v=20261227-13">
 </head>
 <body>
   <aside class="sidebar">
-    <div class="identity"><div class="mark" aria-label="soft logo">soft</div><div><strong>soft</strong><small>INCORPORATED | SYSTEMS</small></div></div>
+    <div class="identity"><div class="mark" aria-label="softwaresoft logo">S</div><div><strong>softwaresoft</strong><small>INCORPORATED | SYSTEMS</small></div></div>
     <div class="product">Device Desk <span>WORKSPACE</span></div>
     <nav id="nav" aria-label="Main navigation"></nav>
     <div class="side-bottom"><span class="status-dot"></span> Local workspace <small>Records stay in this browser</small></div>
   </aside>
   <div class="shell">
-    <header class="topbar"><button id="menuToggle" class="mobile" aria-label="Toggle navigation">☰</button><div id="crumb">Workspace / Dashboard</div><div class="top-actions"><button id="quickFind" class="ghost">Search catalog <kbd>/</kbd></button><a class="linkbutton" href="download.html">Download package</a><span class="avatar">SS</span></div></header>
+    <header class="topbar"><button id="menuToggle" class="mobile" aria-label="Toggle navigation">☰</button><div id="crumb">Workspace / Dashboard</div><div class="top-actions"><button id="quickFind" class="ghost">Search catalog <kbd>/</kbd></button><a class="linkbutton" href="download.html">Install on phone</a><span class="avatar">SS</span></div></header>
     <main id="main" tabindex="-1"></main>
   </div>
   <dialog id="modal"><div class="modal-head"><h2 id="modalTitle"></h2><button id="closeModal" class="ghost" aria-label="Close dialog">✕</button></div><div id="modalBody"></div></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
   <input id="restoreInput" type="file" accept=".json,application/json" hidden>
-  <noscript><section style="max-width:900px;margin:24px auto;padding:20px;font:16px/1.5 Segoe UI,Arial,sans-serif;color:#edf2ee;background:#222c2e;border:1px solid #354446;border-radius:12px"><h1>soft Device Desk</h1><p>Phone catalog and repair workspace for registering devices, issuing service receipts, recording outcomes and preparing invoices.</p><p>This app needs JavaScript enabled to open the interactive desk.</p></section></noscript>
+  <noscript><section style="max-width:900px;margin:24px auto;padding:20px;font:16px/1.5 Segoe UI,Arial,sans-serif;color:#edf2ee;background:#222c2e;border:1px solid #354446;border-radius:12px"><h1>softwaresoft Device Desk</h1><p>Phone catalog and repair workspace for registering devices, issuing service receipts, recording outcomes and preparing invoices.</p><p>This app needs JavaScript enabled to open the interactive desk.</p></section></noscript>
   <script src="catalog.js"></script>
-  <script src="app.js?v=20261227-12"></script>
+  <script src="app.js?v=20261227-13"></script>
+  <script>if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(()=>{}));</script>
 </body>
 </html>
 

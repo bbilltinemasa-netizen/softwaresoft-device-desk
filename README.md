@@ -1,6 +1,15 @@
-# soft Device Desk
+# softwaresoft Device Desk
 
 A local, browser-based workspace for a phone repair business.
+
+## Install on a phone
+
+Open the online Device Desk and choose **Install on phone**. On Android, use
+Chrome’s **Install app** prompt or browser menu. On iPhone, open the page in
+Safari, tap **Share**, choose **Add to Home Screen**, then tap **Add**.
+This is a browser-installed web app, not an APK or a phone ZIP download.
+Records stay in the browser profile on each device and do not sync between
+staff phones or computers.
 
 ## Open on Windows
 

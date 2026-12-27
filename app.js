@@ -352,8 +352,7 @@ async function shareOutcome(j,o,numberOverride){
   }
   const chatWindow=window.open('about:blank','_blank');
   try{
-    const blob=await outcomeReceiptPng(j,o),file=new File([blob],'soft-outcome-'+String(o.number||'receipt').replace(/[^a-z0-9_-]/gi,'-')+'.png',{type:'image/png'});
-    if(navigator.share&&navigator.canShare?.({files:[file]})){chatWindow?.close();await navigator.share({files:[file],title:'soft Device Desk outcome receipt',text:message});return}
+    const blob=await outcomeReceiptPng(j,o);
     downloadOutcomeImage(blob,o);
     if(chatWindow)chatWindow.location.href='https://wa.me/'+number+'?text='+encodeURIComponent(message);
     openModal('Receipt image ready',el('div',{},el('p',{class:'muted'},'The branded receipt image was downloaded. In WhatsApp, attach the PNG from Downloads and send it with the prepared message.'),
@@ -425,19 +424,21 @@ function invoiceWhatsAppText(i){
     'Status: '+(i.paid?'Paid':'Unpaid')].join('\n');
 }
 function whatsappInvoice(i){
+  const savedNumber=whatsappDigits(i.contact);
+  if(savedNumber){window.open('https://wa.me/'+savedNumber+'?text='+encodeURIComponent(invoiceWhatsAppText(i)),'_blank','noopener,noreferrer');return}
   const phone=el('input',{type:'tel',placeholder:'e.g. +237 674 286 312','aria-label':'Client WhatsApp number'});
   phone.value=i.contact||'';
   const preview=el('textarea',{rows:11,'aria-label':'Invoice message'});preview.value=invoiceWhatsAppText(i);
   const error=el('p',{class:'muted',role:'alert'});
   const send=btn('Open WhatsApp',()=>{
-    const raw=phone.value.trim(),digits=raw.replace(/[\s()+.-]/g,'');
-    if(raw&&(!/^[\d\s()+.-]+$/.test(raw)||!/^\d{8,15}$/.test(digits)||digits.startsWith('0'))){error.textContent='Enter a valid international number including the country code, or leave it blank to choose a chat.';return}
+    const digits=whatsappDigits(phone.value);
+    if(!digits){error.textContent='Enter the client’s full WhatsApp number with country code to open their chat.';return}
     if(!preview.value.trim()){error.textContent='Enter an invoice message first.';return}
     error.textContent='';
-    window.open('https://wa.me/'+(raw?digits:'')+'?text='+encodeURIComponent(preview.value),'_blank','noopener,noreferrer');
+    window.open('https://wa.me/'+digits+'?text='+encodeURIComponent(preview.value),'_blank','noopener,noreferrer');
   });
-  openModal('Share invoice on WhatsApp',el('div',{},el('p',{class:'muted'},'Review the message before opening WhatsApp. Leave the number blank to choose a chat.'),
-    el('div',{class:'field'},el('label',{},'Client number with country code (optional)',phone)),
+  openModal('Open client WhatsApp chat',el('div',{},el('p',{class:'muted'},'Enter the client’s WhatsApp number to open their direct chat with the invoice message ready.'),
+    el('div',{class:'field'},el('label',{},'Client number with country code',phone)),
     el('div',{class:'field'},el('label',{},'Invoice message',preview)),error,
     el('div',{class:'form-actions'},btn('Back',()=>invoiceDetail(i),'ghost'),send)));
 }
@@ -449,7 +450,7 @@ function invoiceDetail(i){
     el('div',{class:'invoice-total'},'Total '+invoiceMoney(total(i.lines),i.currency)),
     el('p',{},'Deposit · '+invoiceMoney(i.deposit||0,i.currency)),
     el('p',{},'Balance · '+invoiceMoney(i.paid?0:Math.max(0,total(i.lines)-(i.deposit||0)),i.currency)));
-  const actions=el('div',{class:'form-actions'},btn('Share on WhatsApp',()=>whatsappInvoice(i)),btn('Print / PDF',()=>window.print(),'ghost'),
+  const actions=el('div',{class:'form-actions'},btn('Open client WhatsApp chat',()=>whatsappInvoice(i)),btn('Print / PDF',()=>window.print(),'ghost'),
     !i.paid?btn('Mark paid',()=>{i.paid=true;i.paidDate=today();const saved=save();render();invoiceDetail(i);if(saved)toast('Payment recorded')}):null);
   openModal(i.number,el('div',{},sheet,actions));
 }
