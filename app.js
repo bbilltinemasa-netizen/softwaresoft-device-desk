@@ -170,13 +170,35 @@ function invoiceForm(job){
 function invoiceMoney(v,currency){
   return new Intl.NumberFormat('en',{style:'currency',currency:currency||state.settings.currency,maximumFractionDigits:['XAF','XOF','NGN'].includes(currency)?0:2}).format(number(v));
 }
+function invoiceWhatsAppText(i){
+  return [i.business||state.settings.business,'Invoice '+i.number,'Date: '+(i.date||''),
+    'Client: '+(i.customer||''),'Device: '+(i.model||''),'',
+    ...i.lines.map(l=>l.description+' × '+l.qty+' — '+invoiceMoney(l.qty*l.price,i.currency)),
+    '', 'Total: '+invoiceMoney(total(i.lines),i.currency),'Status: '+(i.paid?'Paid':'Unpaid')].join('\n');
+}
+function whatsappInvoice(i){
+  const phone=el('input',{type:'tel',placeholder:'e.g. +237 674 286 312','aria-label':'Client WhatsApp number'});
+  const preview=el('textarea',{rows:11,'aria-label':'Invoice message'});preview.value=invoiceWhatsAppText(i);
+  const error=el('p',{class:'muted',role:'alert'});
+  const send=btn('Open WhatsApp',()=>{
+    const raw=phone.value.trim(),digits=raw.replace(/[\s()+.-]/g,'');
+    if(raw&&(!/^[\d\s()+.-]+$/.test(raw)||!/^\d{8,15}$/.test(digits)||digits.startsWith('0'))){error.textContent='Enter a valid international number including the country code, or leave it blank to choose a chat.';return}
+    if(!preview.value.trim()){error.textContent='Enter an invoice message first.';return}
+    error.textContent='';
+    window.open('https://wa.me/'+(raw?digits:'')+'?text='+encodeURIComponent(preview.value),'_blank','noopener,noreferrer');
+  });
+  openModal('Share invoice on WhatsApp',el('div',{},el('p',{class:'muted'},'Review the message before opening WhatsApp. Leave the number blank to choose a chat.'),
+    el('div',{class:'field'},el('label',{},'Client number with country code (optional)',phone)),
+    el('div',{class:'field'},el('label',{},'Invoice message',preview)),error,
+    el('div',{class:'form-actions'},btn('Back',()=>invoiceDetail(i),'ghost'),send)));
+}
 function invoiceDetail(i){
   const sheet=el('section',{class:'invoice-sheet'},el('h2',{},i.business||state.settings.business),el('p',{},'Invoice '+i.number),
     el('hr'),el('p',{},'Customer · '+i.customer),el('p',{},'Device · '+i.model),el('p',{},'Date · '+i.date),
     el('p',{},'Status · '+(i.paid?'Paid '+(i.paidDate||''):'Unpaid')),
     table(['Description','Qty','Unit price','Amount'],i.lines.map(l=>[l.description,l.qty,invoiceMoney(l.price,i.currency),invoiceMoney(l.qty*l.price,i.currency)])),
     el('div',{class:'invoice-total'},'Total '+invoiceMoney(total(i.lines),i.currency)));
-  const actions=el('div',{class:'form-actions'},btn('Print / PDF',()=>window.print(),'ghost'),
+  const actions=el('div',{class:'form-actions'},btn('Share on WhatsApp',()=>whatsappInvoice(i)),btn('Print / PDF',()=>window.print(),'ghost'),
     !i.paid?btn('Mark paid',()=>{i.paid=true;i.paidDate=today();const saved=save();render();invoiceDetail(i);if(saved)toast('Payment recorded')}):null);
   openModal(i.number,el('div',{},sheet,actions));
 }
