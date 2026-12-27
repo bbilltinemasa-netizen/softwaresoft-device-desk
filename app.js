@@ -278,31 +278,102 @@ function outcomeText(j,o){
   if(o.status==='Completed')lines.push('Balance: '+invoiceMoney(Math.max(0,amount-deposit),o.currency));
   return lines.join('\n');
 }
-function shareOutcome(j,o){
-  const message=outcomeText(j,o),digits=whatsappDigits(j.contact);
-  const open=n=>window.open('https://wa.me/'+n+'?text='+encodeURIComponent(message),'_blank','noopener,noreferrer');
-  if(digits){open(digits);return}
-  const phone=el('input',{type:'tel',placeholder:'e.g. +237 674 286 312','aria-label':'Client WhatsApp number'});
-  phone.value=j.contact||'';const error=el('p',{class:'muted',role:'alert'});
-  openModal('Send outcome on WhatsApp',el('div',{},el('p',{class:'muted'},'Enter the client number with country code.'),
-    el('div',{class:'field'},el('label',{},'Client WhatsApp number',phone)),error,
-    el('div',{class:'form-actions'},btn('Back',()=>outcomeDetail(j,o),'ghost'),btn('Open WhatsApp',()=>{
-      const n=whatsappDigits(phone.value);if(!n){error.textContent='Enter a valid international number.';return}open(n);
-    }))));
+function outcomeReceiptPng(j,o){
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+  if(!ctx)return Promise.reject(new Error('Image canvas is unavailable.'));
+  const width=1200,pad=84,contentWidth=width-pad*2;
+  const colors=o.status==='Completed'?{bar:'#246442',badge:'#e5f3e9',badgeText:'#215f3d'}:
+    o.status==='Pending'?{bar:'#d5a62e',badge:'#fff3ce',badgeText:'#795a12'}:{bar:'#b33a37',badge:'#fde9e7',badgeText:'#9c2f2c'};
+  const statusLabel=o.status==='Not available'?'NOT AVAILABLE':String(o.status||'PENDING').toUpperCase();
+  const amount=o.amount??j.labor,deposit=o.deposit??j.deposit??0;
+  const details=[
+    ['Client',o.customer||j.customer||'—'],['Date issued',o.date||today()],
+    ['Device',o.model||j.model||'—'],['Service',o.service??j.issue??'—'],
+    ['Receipt number',o.number||'—']
+  ];
+  const note=String(o.message||'');
+  const noteLines=[];
+  if(note){ctx.font='28px Segoe UI, Arial, sans-serif';let line='';for(const word of note.split(/\s+/)){const next=line?line+' '+word:word;if(ctx.measureText(next).width>contentWidth-50&&line){noteLines.push(line);line=word}else line=next}if(line)noteLines.push(line)}
+  const photo=o.photo?new Image():null;
+  let photoReady=Promise.resolve();
+  if(photo)photoReady=new Promise(resolve=>{photo.onload=resolve;photo.onerror=resolve;photo.src=o.photo});
+  return photoReady.then(()=>{
+    const photoHeight=photo?.naturalWidth?Math.min(430,photo.naturalHeight*(contentWidth-44)/photo.naturalWidth):0;
+    const noteHeight=note?Math.max(94,noteLines.length*40+50):0;
+    const height=1360+noteHeight+(photoHeight?photoHeight+155:0);
+    canvas.width=width;canvas.height=height;
+    ctx.fillStyle='#edf1ee';ctx.fillRect(0,0,width,height);
+    const round=(x,y,w,h,r,color)=>{ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=color;ctx.fill()};
+    round(36,30,width-72,height-60,30,'#ffffff');
+    round(36,30,width-72,230,30,colors.bar);ctx.fillStyle=colors.bar;ctx.fillRect(36,150,width-72,110);
+    ctx.fillStyle='#d5e7da';ctx.font='700 64px Segoe UI, Arial, sans-serif';ctx.fillText('soft',pad,112);
+    ctx.fillStyle='#eff5f0';ctx.font='600 21px Segoe UI, Arial, sans-serif';ctx.fillText('INCORPORATED  |  SYSTEMS',pad,151);
+    ctx.fillStyle='#ffffff';ctx.font='700 32px Segoe UI, Arial, sans-serif';ctx.fillText('DEVICE DESK  ·  SERVICE OUTCOME',pad,215);
+    round(width-365,76,270,64,32,'#ffffff');ctx.fillStyle=colors.bar;ctx.font='700 22px Segoe UI, Arial, sans-serif';ctx.fillText(statusLabel,width-337,118);
+    let y=325;
+    ctx.fillStyle='#18342a';ctx.font='700 38px Segoe UI, Arial, sans-serif';ctx.fillText('Client outcome receipt',pad,y);
+    ctx.fillStyle='#65716b';ctx.font='24px Segoe UI, Arial, sans-serif';ctx.fillText('Receipt '+(o.number||'—'),pad,y+44);
+    y+=100;
+    const col=contentWidth/2,rowH=104;
+    details.forEach(([label,value],i)=>{
+      const x=pad+(i%2)*col,top=y+Math.floor(i/2)*rowH;
+      ctx.fillStyle='#748078';ctx.font='600 20px Segoe UI, Arial, sans-serif';ctx.fillText(label.toUpperCase(),x,top);
+      ctx.fillStyle='#1c2923';ctx.font='600 27px Segoe UI, Arial, sans-serif';
+      const text=String(value),max=col-36;let line='',lineNo=0;for(const word of text.split(/\s+/)){const next=line?line+' '+word:word;if(ctx.measureText(next).width>max&&line){ctx.fillText(line,x,top+40+lineNo*30);line=word;lineNo++}else line=next}ctx.fillText(line,x,top+40+lineNo*30);
+    });
+    y+=Math.ceil(details.length/2)*rowH+20;
+    ctx.strokeStyle='#e0e6e1';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(pad,y);ctx.lineTo(width-pad,y);ctx.stroke();
+    y+=57;ctx.fillStyle='#18342a';ctx.font='700 25px Segoe UI, Arial, sans-serif';ctx.fillText('PAYMENT SUMMARY',pad,y);
+    y+=35;round(pad,y,contentWidth,178,20,'#f4f7f4');
+    const balance=Math.max(0,amount-deposit);
+    const moneyRows=[['Agreed amount',invoiceMoney(amount,o.currency)],['Deposit received',invoiceMoney(deposit,o.currency)],['Balance due',invoiceMoney(balance,o.currency)]];
+    moneyRows.forEach(([label,value],i)=>{const yy=y+48+i*48;ctx.fillStyle=i===2?'#18342a':'#5f6b64';ctx.font=i===2?'700 25px Segoe UI, Arial, sans-serif':'24px Segoe UI, Arial, sans-serif';ctx.fillText(label,pad+25,yy);ctx.textAlign='right';ctx.fillText(value,width-pad-25,yy);ctx.textAlign='left'});
+    y+=214;
+    if(note){ctx.fillStyle='#18342a';ctx.font='700 24px Segoe UI, Arial, sans-serif';ctx.fillText(o.status==='Not available'?'REASON':'MESSAGE',pad,y);y+=39;round(pad,y,contentWidth,noteHeight,16,'#f7f8f6');ctx.fillStyle='#34443b';ctx.font='28px Segoe UI, Arial, sans-serif';noteLines.forEach((line,i)=>ctx.fillText(line,pad+24,y+42+i*40));y+=noteHeight+34}
+    if(photoHeight){ctx.fillStyle='#18342a';ctx.font='700 24px Segoe UI, Arial, sans-serif';ctx.fillText('COMPLETED DEVICE · PHOTO',pad,y);y+=24;const scale=Math.min((contentWidth-44)/photo.naturalWidth,430/photo.naturalHeight);const pw=photo.naturalWidth*scale,ph=photo.naturalHeight*scale;round(pad,y,contentWidth,ph+44,18,'#f4f7f4');ctx.save();ctx.beginPath();ctx.roundRect(pad+22,y+22,pw,ph,12);ctx.clip();ctx.drawImage(photo,pad+22,y+22,pw,ph);ctx.restore();y+=ph+80}
+    ctx.fillStyle='#7a847e';ctx.font='20px Segoe UI, Arial, sans-serif';ctx.fillText('Thank you for choosing soft · Smart Solutions, Seamless Systems.',pad,height-82);
+    return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('Could not create receipt image.')),'image/png'));
+  });
+}
+function downloadOutcomeImage(blob,o){
+  const url=URL.createObjectURL(blob),link=el('a',{href:url,download:'soft-outcome-'+String(o.number||'receipt').replace(/[^a-z0-9_-]/gi,'-')+'.png'});
+  document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+}
+async function shareOutcome(j,o,numberOverride){
+  const digits=whatsappDigits(j.contact),message='Hello '+(o.customer||j.customer||'')+', your '+String(o.status||'service').toLowerCase()+' service outcome receipt '+(o.number||'')+' is attached as an image.';
+  const number=numberOverride||digits;
+  if(!number){
+    const phone=el('input',{type:'tel',placeholder:'e.g. +237 674 286 312','aria-label':'Client WhatsApp number'});phone.value=j.contact||'';
+    const error=el('p',{class:'muted',role:'alert'});
+    openModal('Send receipt image on WhatsApp',el('div',{},el('p',{class:'muted'},'Enter the client WhatsApp number with country code.'),
+      el('div',{class:'field'},el('label',{},'Client WhatsApp number',phone)),error,
+      el('div',{class:'form-actions'},btn('Back',()=>outcomeDetail(j,o),'ghost'),btn('Continue',()=>{const n=whatsappDigits(phone.value);if(!n){error.textContent='Enter a valid international number.';return}shareOutcome(j,o,n)}))));return;
+  }
+  const chatWindow=window.open('about:blank','_blank');
+  try{
+    const blob=await outcomeReceiptPng(j,o),file=new File([blob],'soft-outcome-'+String(o.number||'receipt').replace(/[^a-z0-9_-]/gi,'-')+'.png',{type:'image/png'});
+    if(navigator.share&&navigator.canShare?.({files:[file]})){chatWindow?.close();await navigator.share({files:[file],title:'soft Device Desk outcome receipt',text:message});return}
+    downloadOutcomeImage(blob,o);
+    if(chatWindow)chatWindow.location.href='https://wa.me/'+number+'?text='+encodeURIComponent(message);
+    openModal('Receipt image ready',el('div',{},el('p',{class:'muted'},'The branded receipt image was downloaded. In WhatsApp, attach the PNG from Downloads and send it with the prepared message.'),
+      el('div',{class:'form-actions'},btn('Open WhatsApp',()=>{const target='https://wa.me/'+number+'?text='+encodeURIComponent(message);window.open(target,'_blank','noopener,noreferrer')},'subtle'),btn('Close',closeModal,'ghost'))));
+  }catch(error){chatWindow?.close();if(error?.name==='AbortError')return;toast('Could not create the receipt image. '+(error?.message||''))}
 }
 function outcomeDetail(j,o){
   const currency=o.currency||state.settings.currency,amount=o.amount??j.labor,deposit=o.deposit??j.deposit??0;
-  const sheet=el('section',{class:'invoice-sheet'},el('h2',{},o.business||state.settings.business),
-    el('p',{},'Service outcome receipt '+o.number),el('hr'),el('p',{},'Date · '+o.date),
-    el('p',{},'Client · '+(o.customer||j.customer)),el('p',{},'Device · '+(o.model||j.model)),el('p',{},'Service · '+(o.service??j.issue??'—')),
-    el('p',{},'Outcome · '+o.status),o.message?el('p',{},'Message · '+o.message):null,
-    el('p',{},'Agreed amount · '+invoiceMoney(amount,currency)),el('p',{},'Deposit · '+invoiceMoney(deposit,currency)),
-    o.status==='Completed'?el('p',{},'Balance · '+invoiceMoney(Math.max(0,amount-deposit),currency)):null);
-  if(o.photo)sheet.append(el('p',{},'Completed device photo'),el('img',{class:'receipt-photo',src:o.photo,alt:'Completed device'}));
+  const statusClass=o.status==='Completed'?'complete':o.status==='Pending'?'pending':'declined';
+  const sheet=el('section',{class:'outcome-receipt '+statusClass},
+    el('header',{class:'outcome-brand'},el('div',{class:'outcome-mark'},'soft'),el('div',{},el('strong',{},'INCORPORATED  |  SYSTEMS'),el('small',{},'DEVICE DESK · SERVICE OUTCOME'))),
+    el('div',{class:'outcome-content'},el('div',{class:'outcome-title'},el('div',{},el('h2',{},'Client outcome receipt'),el('p',{},'Receipt '+o.number+' · '+o.date)),el('span',{class:'outcome-status'},o.status==='Not available'?'Not available':o.status)),
+      el('div',{class:'outcome-details'},el('div',{},el('small',{},'CLIENT'),el('strong',{},o.customer||j.customer)),el('div',{},el('small',{},'DEVICE'),el('strong',{},o.model||j.model)),el('div',{},el('small',{},'SERVICE'),el('strong',{},o.service??j.issue??'—'))),
+      o.message?el('div',{class:'outcome-note'},el('strong',{},o.status==='Not available'?'Reason':'Message'),el('p',{},o.message)):null,
+      el('div',{class:'outcome-payment'},el('strong',{},'Payment summary'),el('div',{},el('span',{},'Agreed amount'),el('strong',{},invoiceMoney(amount,currency))),el('div',{},el('span',{},'Deposit received'),el('strong',{},invoiceMoney(deposit,currency))),el('div',{class:'outcome-balance'},el('span',{},'Balance due'),el('strong',{},invoiceMoney(Math.max(0,amount-deposit),currency)))),
+      o.photo?el('div',{class:'outcome-photo-wrap'},el('strong',{},'Completed device photo'),el('img',{class:'receipt-photo',src:o.photo,alt:'Completed device'})):null,
+      el('footer',{},el('strong',{},o.business||state.settings.business),el('span',{},'Smart Solutions, Seamless Systems.'))));
   openModal('Client outcome receipt',el('div',{},sheet,el('div',{class:'form-actions'},
-    btn('Send on WhatsApp',()=>shareOutcome(j,o)),btn('Print / PDF',()=>window.print(),'ghost'),
+    btn('Send image on WhatsApp',()=>shareOutcome(j,o)),btn('Download receipt image',async()=>{try{downloadOutcomeImage(await outcomeReceiptPng(j,o),o)}catch{toast('Could not create the receipt image.')}},'ghost'),btn('Print / PDF',()=>window.print(),'ghost'),
     o.photo?btn('Share / save photo',()=>sharePhoto(o.photo,'completed-'+o.number),'ghost'):null,
-    btn('Staff controls',()=>issueOutcome(j),'ghost')),o.photo?el('p',{class:'muted'},'WhatsApp opens with the receipt text. Save the photo and attach it in the chat, or print the receipt with the photo.'):null));
+    btn('Staff controls',()=>issueOutcome(j),'ghost')),el('p',{class:'muted outcome-share-hint'},'WhatsApp shares a short message with the branded receipt as a PNG image. On this PC, attach the downloaded image in WhatsApp before sending.')));
 }
 function jobTable(jobs){return table(['Device','Customer','Status','Received',''],jobs.map(j=>[
   j.model,j.customer,badge(j.status),j.date,el('div',{class:'row-actions'},btn('Intake receipt',()=>receiptDetail(j),'ghost'),
