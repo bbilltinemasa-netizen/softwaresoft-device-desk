@@ -4,6 +4,7 @@ const catalog=window.DEVICE_CATALOG||[];
 const storageKey='softwaresoft.deviceDesk.v1';
 const fresh=()=>({version:1,settings:{business:'softwaresoft',currency:'XAF'},jobs:[],parts:[],invoices:[]});
 const statuses=['Received','Diagnosing','Awaiting parts','In repair','Ready','Collected'];
+const authorizationStatement='I confirm that I own this device or have the owner’s permission to request the service described above. I authorize softwaresoft to perform only that agreed service. I understand that softwaresoft does not knowingly assist with stolen devices or unauthorized requests.';
 const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
 const number=v=>Math.max(0,Number(v)||0);
@@ -132,6 +133,7 @@ function drawSignature(canvas,strokes){
 }
 function signReceipt(record,commit,back){
   const strokes=[],canvas=el('canvas',{width:600,height:180,class:'signature-pad','aria-label':'Client signature area'});
+  const consent=el('input',{type:'checkbox','aria-label':'Confirm ownership and authorization'});
   let active=null,pointer=null;
   const point=e=>{const r=canvas.getBoundingClientRect();return [Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))]};
   canvas.addEventListener('pointerdown',e=>{if(active)return;e.preventDefault();pointer=e.pointerId;canvas.setPointerCapture(pointer);active=[point(e)];strokes.push(active);drawSignature(canvas,strokes)});
@@ -140,9 +142,12 @@ function signReceipt(record,commit,back){
   canvas.addEventListener('pointerup',finish);canvas.addEventListener('pointercancel',finish);
   const error=el('p',{class:'muted',role:'alert'});
   openModal('Client signature',el('div',{},el('p',{class:'notice'},record.customer+' · '+record.model+' · '+record.issue+' · Agreed '+money(record.labor)+' · Deposit '+money(record.deposit)),
-    el('p',{class:'muted'},'Ask the client to review the details and sign below to accept the requested service and amount.'),
+    el('p',{class:'muted'},'Ask the client to review the service, amount and declaration before signing.'),
+    el('div',{class:'consent-box'},el('label',{},consent,el('span',{},authorizationStatement))),
     canvas,error,el('div',{class:'form-actions'},btn('Back',back,'ghost'),btn('Clear',()=>{strokes.length=0;active=null;drawSignature(canvas,strokes)},'ghost'),
-      btn('Save signed receipt',()=>{if(!strokes.some(s=>s.length>1)){error.textContent='A client signature is required.';return}record.signature=strokes.map(s=>s.map(p=>[...p]));record.signedAt=today();record.receiptCurrency=state.settings.currency;commit()}))));
+      btn('Save signed receipt',()=>{if(!consent.checked){error.textContent='The client must confirm the ownership and authorization statement.';return}
+        if(!strokes.some(s=>s.length>1)){error.textContent='A client signature is required.';return}
+        record.authorization=authorizationStatement;record.signature=strokes.map(s=>s.map(p=>[...p]));record.signedAt=today();record.receiptCurrency=state.settings.currency;commit()}))));
 }
 function receiptDetail(j){
   const currency=j.receiptCurrency||state.settings.currency,deposit=j.deposit||0;
@@ -151,6 +156,7 @@ function receiptDetail(j){
     el('p',{},'Requested service · '+(j.issue||'—')),el('p',{},'Received · '+j.date),el('p',{},'Status · '+j.status),
     el('p',{},'Agreed amount · '+invoiceMoney(j.labor,currency)),el('p',{},'Deposit · '+invoiceMoney(deposit,currency)),
     el('p',{},'Balance · '+invoiceMoney(Math.max(0,j.labor-deposit),currency)));
+  if(j.authorization)sheet.append(el('p',{},'Ownership and authorization'),el('p',{},j.authorization));
   if(j.signature?.length){const canvas=el('canvas',{width:600,height:180,class:'signature-display'});drawSignature(canvas,j.signature);sheet.append(el('p',{},'Client signature · '+(j.signedAt||'')),canvas)}
   openModal('Service receipt',el('div',{},sheet,el('div',{class:'form-actions'},btn('Print / PDF',()=>window.print(),'ghost'),btn('Edit',()=>jobForm(j),'ghost'))));
 }

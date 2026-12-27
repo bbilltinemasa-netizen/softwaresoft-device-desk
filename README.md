@@ -10,7 +10,7 @@ open **index.html** in a modern browser. No installation is required.
 ## Features
 
 - Search 20,810 phone catalog entries by model, code or chipset.
-- Register devices with a client signature, agreed amount and deposit.
+- Register devices with an ownership declaration, client signature, agreed amount and deposit.
 - View and print service receipts, track status and create invoices for manual WhatsApp sharing.
 - Create service invoices from jobs, mark invoices paid, print or save as PDF,
   and share invoice messages on WhatsApp.

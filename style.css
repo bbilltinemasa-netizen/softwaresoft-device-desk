@@ -5,3 +5,5 @@
 @media print{body *{visibility:hidden}#modal,#modal *{visibility:visible}#modal{position:absolute;inset:0;width:100%;max-width:none;max-height:none;border:0;background:white;color:black;box-shadow:none;overflow:visible}#modal .modal-head,#modal .form-actions{display:none}.invoice-sheet{padding:0}}
 
 .signature-pad,.signature-display{display:block;width:100%;height:auto;background:#fff;border:1px solid #a8b9ae;border-radius:8px}.signature-pad{touch-action:none;margin:12px 0;cursor:crosshair}.signature-display{max-width:400px;margin-top:6px}.form-actions{flex-wrap:wrap}
+
+.consent-box{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:9px}.consent-box label{display:flex;align-items:flex-start;gap:10px;cursor:pointer}.consent-box input{width:18px;height:18px;flex:none;margin-top:3px}
