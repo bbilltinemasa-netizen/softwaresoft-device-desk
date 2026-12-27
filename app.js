@@ -158,7 +158,34 @@ function receiptDetail(j){
     el('p',{},'Balance · '+invoiceMoney(Math.max(0,j.labor-deposit),currency)));
   if(j.authorization)sheet.append(el('p',{},'Ownership and authorization'),el('p',{},j.authorization));
   if(j.signature?.length){const canvas=el('canvas',{width:600,height:180,class:'signature-display'});drawSignature(canvas,j.signature);sheet.append(el('p',{},'Client signature · '+(j.signedAt||'')),canvas)}
-  openModal('Service receipt',el('div',{},sheet,el('div',{class:'form-actions'},btn('Print / PDF',()=>window.print(),'ghost'),btn('Edit',()=>jobForm(j),'ghost'))));
+  openModal('Service receipt',el('div',{},sheet,el('div',{class:'form-actions'},btn('Send on WhatsApp',()=>shareReceipt(j)),
+    btn('Print / PDF',()=>window.print(),'ghost'),btn('Edit',()=>jobForm(j),'ghost'))));
+}
+function receiptWhatsAppText(j){
+  const currency=j.receiptCurrency||state.settings.currency,deposit=j.deposit||0;
+  return [state.settings.business,'Service receipt '+(j.receiptNumber||''),'Date: '+(j.date||''),
+    'Client: '+(j.customer||''),'Device: '+(j.model||''),'Service: '+(j.issue||''),
+    'Agreed amount: '+invoiceMoney(j.labor,currency),'Deposit: '+invoiceMoney(deposit,currency),
+    'Balance: '+invoiceMoney(Math.max(0,j.labor-deposit),currency),'Status: '+(j.status||'')].join('\n');
+}
+function whatsappDigits(value){
+  const raw=String(value||'').trim(),digits=raw.replace(/[\s()+.-]/g,'');
+  return raw&&/^[\d\s()+.-]+$/.test(raw)&&/^\d{8,15}$/.test(digits)&&!digits.startsWith('0')?digits:'';
+}
+function openReceiptWhatsApp(j,digits){
+  window.open('https://wa.me/'+digits+'?text='+encodeURIComponent(receiptWhatsAppText(j)),'_blank','noopener,noreferrer');
+}
+function shareReceipt(j){
+  const digits=whatsappDigits(j.contact);
+  if(digits){openReceiptWhatsApp(j,digits);return}
+  const phone=el('input',{type:'tel',placeholder:'e.g. +237 674 286 312','aria-label':'Client WhatsApp number'});phone.value=j.contact||'';
+  const error=el('p',{class:'muted',role:'alert'});
+  openModal('Send receipt on WhatsApp',el('div',{},el('p',{class:'muted'},'Enter the client’s WhatsApp number with the country code.'),
+    el('div',{class:'field'},el('label',{},'Client WhatsApp number',phone)),error,
+    el('div',{class:'form-actions'},btn('Back',()=>receiptDetail(j),'ghost'),btn('Open WhatsApp',()=>{
+      const number=whatsappDigits(phone.value);if(!number){error.textContent='Enter a valid international number including the country code.';return}
+      openReceiptWhatsApp(j,number);
+    }))));
 }
 function jobTable(jobs){return table(['Device','Customer','Status','Received',''],jobs.map(j=>[
   j.model,j.customer,badge(j.status),j.date,el('div',{class:'row-actions'},btn('Receipt',()=>receiptDetail(j),'ghost'),btn('Edit',()=>jobForm(j),'ghost'),btn('Invoice',()=>invoiceForm(j),'subtle'))
