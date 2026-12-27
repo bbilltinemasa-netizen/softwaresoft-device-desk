@@ -39,3 +39,67 @@ table{border-spacing:0}tbody tr{transition:background .12s ease}tbody tr:hover{b
 dialog{border-color:#425149;border-radius:18px;background:linear-gradient(150deg,#222d2b,#1d2625)}.modal-head{padding-bottom:14px;border-bottom:1px solid #ffffff12}.form-actions{gap:10px}.form-actions button{min-height:40px}
 #toast{backdrop-filter:blur(12px);box-shadow:0 16px 44px #0005}
 @media(max-width:760px){main{padding-top:24px}.topbar{height:62px}.top-actions{gap:8px}.identity strong{font-size:17px}}
+
+/* Responsive sizing: compact workspace chrome and touch-friendly controls on phones. */
+@media(max-width:760px){
+  .topbar{padding-inline:16px;gap:10px}
+  .mobile{flex:none;width:42px;height:42px;display:grid;place-items:center;padding:0;font-size:19px}
+  .top-actions{margin-left:auto;gap:8px}
+  .top-actions>*{flex:none}
+  main{width:100%;padding:22px 18px calc(44px + env(safe-area-inset-bottom))}
+  .page-head{align-items:flex-start;gap:15px;margin-bottom:20px}
+  .page-head>div:first-child{min-width:0}
+  .page-head .actions{width:100%}
+  .page-head .actions>*{flex:1 1 145px;min-height:44px}
+  .hero{min-height:0;padding:22px;margin-bottom:18px;border-radius:16px}
+  .hero .actions>*{flex:1 1 145px;min-height:44px}
+  .metrics{gap:10px;margin-bottom:18px}
+  .metric{min-width:0;padding:14px}
+  .metric .label{font-size:12px}
+  .metric .value{font-size:clamp(22px,6vw,30px)}
+  .panel{padding:17px;margin-bottom:14px;border-radius:14px}
+  .panel-head{align-items:flex-start}
+  .panel-head h2{min-width:0;font-size:19px}
+  .toolbar{align-items:stretch}
+  .toolbar input{min-width:min(100%,220px)}
+  .toolbar select{width:100%;max-width:none}
+  .table-wrap{max-width:100%;overscroll-behavior-x:contain;scrollbar-width:thin}
+  table{min-width:560px}
+  .fields{gap:13px}
+  input,select,textarea{min-height:46px;font-size:16px}
+  textarea{min-height:100px}
+  button,.linkbutton{min-height:44px}
+  .form-actions{justify-content:stretch}
+  .form-actions>*{flex:1 1 130px;min-height:44px}
+  dialog{width:calc(100% - 24px);max-width:620px;max-height:calc(100dvh - 28px);padding:18px}
+  .detail-list{grid-template-columns:minmax(88px,.7fr) minmax(0,1.3fr)}
+  #toast{right:12px;bottom:calc(12px + env(safe-area-inset-bottom));left:12px;text-align:center}
+}
+@media(max-width:520px){
+  .topbar{height:60px;padding-inline:12px}
+  #crumb{display:none}
+  #quickFind{width:42px;height:42px;padding:0;display:grid;place-items:center;font-size:0}
+  #quickFind::before{content:"⌕";font-size:25px;line-height:1}
+  #quickFind kbd{display:none}
+  .top-actions .linkbutton{padding:0 11px;min-width:66px;text-align:center;font-size:0}
+  .top-actions .linkbutton::after{content:"Install";font-size:13px}
+  .avatar{width:34px;height:34px;font-size:12px}
+  main{padding:19px 16px calc(36px + env(safe-area-inset-bottom))}
+  .page-head{margin-bottom:18px}
+  .hero{padding:19px}
+  .hero:after{width:210px;height:210px;right:-95px;top:-95px}
+  .panel{padding:15px}
+  .quick-grid{gap:8px}
+  .quick-card{min-width:0;padding:12px}
+  .pager{justify-content:center;flex-wrap:wrap}
+}
+@media(max-width:360px){
+  main{padding-inline:13px}
+  .topbar{padding-inline:9px}
+  .top-actions{gap:6px}
+  .top-actions .linkbutton{min-width:60px;padding-inline:8px}
+  .metrics{gap:7px}
+  .metric{padding:11px}
+  .metric .label{font-size:11px}
+  .panel{padding:13px}
+}
