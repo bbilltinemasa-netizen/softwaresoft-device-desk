@@ -8,6 +8,7 @@ const outcomes=['Completed','Pending','Not available'];
 const authorizationStatement='I confirm that I own this device or have the owner’s permission to request the service described above. I authorize softwaresoft to perform only that agreed service. I understand that softwaresoft does not knowingly assist with stolen devices or unauthorized requests.';
 const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
+const firmwareSeenKey='softwaresoft.deviceDesk.firmwareSeen.v1';
 const number=v=>Math.max(0,Number(v)||0);
 const validPhoto=p=>!p||(typeof p==='string'&&p.length<2000000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(p));
 let state=fresh(),storageOK=true;
@@ -23,6 +24,7 @@ function validState(s){
 }
 try{const raw=localStorage.getItem(storageKey);if(raw){const parsed=JSON.parse(raw);if(validState(parsed))state=parsed;else storageOK=false}}catch{storageOK=false}
 let current='Dashboard',catalogPage=0,toastTimer;
+let firmwareFeed=null,firmwareError='',firmwareUnseen=[],firmwareToastKey='';
 function toast(message){$('toast').textContent=message;$('toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',3400)}
 function save(){try{localStorage.setItem(storageKey,JSON.stringify(state));storageOK=true;return true}catch{storageOK=false;toast('Browser storage unavailable. Export a backup before closing.');return false}}
 function el(tag,attrs={},...children){
@@ -85,6 +87,36 @@ function form(fields,submit,action='Save'){
   f.addEventListener('submit',e=>{e.preventDefault();submit(Object.fromEntries(new FormData(f)),f)});return f;
 }
 function update(message){const ok=save();closeModal();render();if(ok)toast(message)}
+function firmwareReleaseKey(r){return [r.platform,r.version,r.build||'',r.postingDate||''].join('|')}
+function firmwareSeen(){try{return JSON.parse(localStorage.getItem(firmwareSeenKey)||'{}')}catch{return {}}}
+async function refreshFirmwareFeed(){
+  try{
+    const response=await fetch('./firmware-feed.json',{cache:'no-store'});
+    if(!response.ok)throw Error('The online firmware feed is not available yet.');
+    const data=await response.json();
+    if(!Array.isArray(data.releases)||!data.releases.length)throw Error('The firmware feed has no public releases yet.');
+    const releases=data.releases.filter(r=>['iOS','iPadOS'].includes(r.platform)&&r.version);
+    if(!releases.length)throw Error('No iOS or iPadOS releases were found in the feed.');
+    firmwareFeed={...data,releases};firmwareError='';
+    const seen=firmwareSeen(),hasBaseline=Object.keys(seen).length>0;
+    firmwareUnseen=hasBaseline?releases.filter(r=>seen[r.platform]&&seen[r.platform]!==firmwareReleaseKey(r)):[];
+    if(!hasBaseline){const baseline={};for(const r of releases)baseline[r.platform]=firmwareReleaseKey(r);try{localStorage.setItem(firmwareSeenKey,JSON.stringify(baseline))}catch{}}
+    if(firmwareUnseen.length){const key=firmwareUnseen.map(firmwareReleaseKey).join('~');if(key!==firmwareToastKey){firmwareToastKey=key;toast('New Apple firmware update: '+firmwareUnseen.map(r=>r.platform+' '+r.version).join(', '))}}
+  }catch(error){firmwareError=error?.message||'Could not check the Apple firmware feed.'}
+  if(!$('modal').open&&(current==='Dashboard'||current==='Update resources'))render();
+}
+function markFirmwareSeen(){
+  const seen={};for(const r of firmwareFeed?.releases||[])seen[r.platform]=firmwareReleaseKey(r);
+  try{localStorage.setItem(firmwareSeenKey,JSON.stringify(seen))}catch{}
+  firmwareUnseen=[];firmwareToastKey='';render();toast('Firmware updates marked as seen');
+}
+function firmwarePanel(compact=false){
+  if(!firmwareFeed)return el('section',{class:'panel firmware-panel'},el('div',{class:'panel-head'},el('h2',{},'Apple firmware updates'),badge('Checking')),el('p',{class:'muted'},firmwareError||'Checking the live Device Desk release feed…'),el('div',{class:'form-actions'},btn('Check now',refreshFirmwareFeed,'ghost')));
+  const rows=firmwareFeed.releases.map(r=>el('div',{class:'firmware-release'},el('div',{class:'firmware-release-main'},el('strong',{},r.platform),el('span',{class:'firmware-version'},r.version),el('small',{},[r.build?'Build '+r.build:null,r.postingDate?'Released '+r.postingDate:null,r.supportedDeviceCount?`${r.supportedDeviceCount} supported device models`:null].filter(Boolean).join(' · '))),firmwareUnseen.some(n=>n.platform===r.platform)?badge('New update'):badge('Latest')));
+  const checkedAt=firmwareFeed.checkedAt?new Date(firmwareFeed.checkedAt).toLocaleString():'—';
+  return el('section',{class:'panel firmware-panel'+(firmwareUnseen.length?' firmware-new':'' )},el('div',{class:'panel-head'},el('div',{},el('h2',{},'Apple firmware updates'),el('p',{class:'muted'},'Latest public iOS and iPadOS releases')),firmwareUnseen.length?badge('Update available'):badge('Live feed')),
+    el('div',{class:'firmware-releases'},rows),el('div',{class:'firmware-footer'},el('small',{class:'muted'},'Cloud checked '+checkedAt+' · Apple Software Lookup Service'),el('div',{class:'actions'},firmwareUnseen.length?btn('Mark as seen',markFirmwareSeen,'ghost'):null,compact?btn('View update details',()=>navigate('Update resources'),'ghost'):btn('Check now',refreshFirmwareFeed,'ghost'))));
+}
 function dashboard(){
   const active=state.jobs.filter(j=>!['Collected','Ready','Not available'].includes(j.status)).length;
   const ready=state.jobs.filter(j=>j.status==='Ready').length;
@@ -95,7 +127,7 @@ function dashboard(){
   const metrics=el('div',{class:'metrics'},metric('Active repairs',active,'Jobs in progress','Repair jobs'),metric('Ready for pickup',ready,'Awaiting collection','Dashboard'),metric('Paid this month',money(revenue),'Current currency only','Invoices'));
   const recent=state.jobs.length?jobTable([...state.jobs].reverse().slice(0,6)):empty('No repair jobs yet','Create a job to track a customer’s device.',btn('+ New repair job',()=>jobForm()));
   const quick=el('div',{class:'quick-grid'},['Phone catalog','Repair jobs','Invoices'].map(n=>el('button',{class:'quick-card',onclick:()=>navigate(n)},icon(n),el('strong',{},n),el('small',{},({'Phone catalog':'Find a model or chipset','Repair jobs':'Track work and status','Invoices':'Create and print bills'})[n]))));
-  return el('div',{},hero,metrics,el('div',{class:'grid2'},panel('Recent repair jobs',recent,btn('View all',()=>navigate('Repair jobs'),'ghost')),panel('Quick access',quick)));
+  return el('div',{},hero,metrics,firmwarePanel(true),el('div',{class:'grid2'},panel('Recent repair jobs',recent,btn('View all',()=>navigate('Repair jobs'),'ghost')),panel('Quick access',quick)));
 }
 function jobForm(job){
   const j=job||{customer:'',contact:'',model:'',issue:'',status:'Received',date:today(),notes:'',labor:0,deposit:0};
@@ -493,6 +525,7 @@ function catalogView(){
 function resourcesView(){
   const link=(title,description,url)=>el('div',{class:'quick-card'},el('strong',{},title),el('small',{},description),el('a',{href:url,target:'_blank',rel:'noopener noreferrer'},'Open Apple resource ↗'));
   return el('div',{},heading('Update resources','Official Apple information for iPhone and iPad updates.'),
+    firmwarePanel(false),
     panel('Apple resources',el('div',{class:'quick-grid'},
       link('Windows · Apple Devices','Apple’s guide to updating with a Windows PC.','https://support.apple.com/guide/devices-windows/update-the-software-on-your-apple-device-mchl0e5e3d56/windows'),
       link('Mac · Finder','Apple’s guide to updating with Finder.','https://support.apple.com/109046'),
@@ -531,3 +564,5 @@ $('quickFind').onclick=quickFind;
 $('menuToggle').onclick=()=>document.body.classList.toggle('nav-open');
 document.addEventListener('keydown',e=>{if(e.key==='/'&&!$('modal').open&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)){e.preventDefault();quickFind()}});
 render();
+refreshFirmwareFeed();
+setInterval(refreshFirmwareFeed,15*60*1000);

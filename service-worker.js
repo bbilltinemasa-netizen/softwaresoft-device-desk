@@ -1,8 +1,8 @@
 'use strict';
-const CACHE_NAME='softwaresoft-device-desk-v16';
+const CACHE_NAME='softwaresoft-device-desk-v17';
 const APP_SHELL=[
   './','./index.html','./download.html','./manifest.webmanifest',
-  './style.css?v=20261227-14','./catalog.js','./app.js?v=20261227-14',
+  './style.css?v=20261227-14','./catalog.js','./app.js?v=20261227-17',
   './icon-192.png','./icon-512.png'
 ];
 self.addEventListener('install',event=>{
@@ -14,6 +14,13 @@ self.addEventListener('activate',event=>{
 self.addEventListener('fetch',event=>{
   const request=event.request,url=new URL(request.url);
   if(request.method!=='GET'||url.origin!==self.location.origin)return;
+  if(url.pathname.endsWith('/firmware-feed.json')){
+    event.respondWith((async()=>{
+      try{const response=await fetch(request,{cache:'no-store'});if(response.ok){const cache=await caches.open(CACHE_NAME);await cache.put(request,response.clone())}return response}
+      catch{return (await caches.match(request))||Response.error()}
+    })());
+    return;
+  }
   if(request.mode==='navigate'){
     event.respondWith((async()=>{
       try{const response=await fetch(request);if(response.ok){const cache=await caches.open(CACHE_NAME);await cache.put(request,response.clone())}return response}

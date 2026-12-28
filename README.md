@@ -25,6 +25,7 @@ open **index.html** in a modern browser. No installation is required.
 - Create service invoices from jobs, mark invoices paid, print or save as PDF,
   and share invoice messages on WhatsApp.
 - View dashboard totals and Apple’s official update resources.
+- See the latest public iOS and iPadOS releases on the dashboard and get an in-app alert when a release changes.
 - Export and restore a JSON workspace backup from Settings.
 
 ## Data and portability
@@ -39,6 +40,23 @@ This edition has no accounts, shared database or automatic synchronization.
 It is not suitable for simultaneous staff access to one shared register.
 The app does not control connected phones or install firmware.
 Apple update links open official resources.
+
+## Apple firmware updates
+
+The GitHub Actions workflow refreshes `firmware-feed.json` from Apple's
+public Software Lookup Service once a day, including when every local PC is
+off. Device Desk fetches that cloud feed when it opens and checks again every
+15 minutes while open. A new release stays marked in the dashboard and Update
+resources view until it is marked as seen. The notice identifies public
+release versions; it does not install firmware or replace Apple's update tools.
+
+Automatic WhatsApp notices are supported by the same cloud workflow. To enable
+them, add `WHATSAPP_ACCESS_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID` as repository
+secrets. Add `WHATSAPP_RECIPIENT` and `WHATSAPP_TEMPLATE_NAME` as repository
+variables. The approved template must accept one text parameter in its body.
+Optional variables are `WHATSAPP_TEMPLATE_LANGUAGE` (defaults to `en_US`) and
+`WHATSAPP_GRAPH_VERSION` (defaults to `v27.0`). The app itself never stores or
+exposes the WhatsApp token.
 
 ## Catalog sources
 
