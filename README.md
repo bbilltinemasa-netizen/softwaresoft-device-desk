@@ -21,7 +21,7 @@ open **index.html** in a modern browser. No installation is required.
 - Search 20,810 phone catalog entries by model, code or chipset.
 - Register devices with an ownership declaration, client signature, agreed amount and deposit.
 - View and print service receipts, track status and create invoices for manual WhatsApp sharing.
-- Create branded service promo cards for WhatsApp Status: search all catalog brands/models, choose a Wikimedia Commons device photo or upload one, then save/share a PNG.
+- Create branded service promo cards for WhatsApp Status: search phone models and 18 brand photo libraries, use licensed Wikimedia Commons photos or upload one, and keep a generated device illustration when no photo matches. Save or share the PNG.
 - Add intake photos and completion photos, and record reasons for unavailable services.
 - Create service invoices from jobs, mark invoices paid, print or save as PDF,
   and share invoice messages on WhatsApp.

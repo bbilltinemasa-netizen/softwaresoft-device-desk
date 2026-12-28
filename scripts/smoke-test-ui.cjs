@@ -38,10 +38,11 @@ const document={
 };
 const storage=new Map();
 const localStorage={getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,String(value))};
-let fetchMode='firmware';
+const commonsQueries=[];
+let commonsNoResults=false;
 const context={document,window:{DEVICE_CATALOG:[]},Node:FakeNode,FormData:FakeFormData,localStorage,
-  fetch:async url=>({ok:true,json:async()=>String(url).includes('commons.wikimedia.org')?{query:{pages:{1:{title:'File:Test phone.jpg',imageinfo:[{thumburl:'https://images.example/test.jpg',extmetadata:{Artist:{value:'Test photographer'},LicenseShortName:{value:'CC BY'}}}]}}}}:{releases:[{platform:'iOS',version:'test',build:'1'}],checkedAt:new Date().toISOString()}}),
-  setInterval:()=>0,setTimeout:()=>0,clearTimeout(){},console,URL,Blob,Intl,Date,Math,JSON,Number,String,Array,Object,Set,Map,
+  fetch:async url=>{if(String(url).includes('commons.wikimedia.org'))commonsQueries.push(String(url));return {ok:true,json:async()=>String(url).includes('commons.wikimedia.org')?(commonsNoResults?{}:{query:{pages:{1:{title:'File:Test phone.jpg',imageinfo:[{thumburl:'https://images.example/test.jpg',extmetadata:{Artist:{value:'Test photographer'},LicenseShortName:{value:'CC BY'}}}]}}}}):{releases:[{platform:'iOS',version:'test',build:'1'}],checkedAt:new Date().toISOString()}}},
+  setInterval:()=>0,setTimeout:()=>0,clearTimeout(){},console,URL,URLSearchParams,Blob,Intl,Date,Math,JSON,Number,String,Array,Object,Set,Map,
   confirm:()=>true,navigator:{},
 };
 vm.createContext(context);
@@ -52,6 +53,7 @@ const button=(root,label)=>all(root).find(n=>n.tagName==='BUTTON'&&n.textContent
 const nav=button(ids.get('nav'),'Service promos');assert.ok(nav,'Service promos navigation is present');nav.click();
 const create=button(ids.get('main'),'+ New service promo');assert.ok(create,'New service promo button is present');create.click();
 assert.match(ids.get('main').textContent,/New service promo/,'create click opens the full editor page');
+for(const brand of ['Apple','Samsung','Motorola / Moto','LG','Tecno','Infinix','Huawei','Xiaomi / Redmi','Nokia'])assert.ok(button(ids.get('main'),brand),'brand image shortcut is available: '+brand);
 const title=all(ids.get('main')).find(n=>n.tagName==='INPUT'&&n.placeholder==='e.g. FRP service now available');
 const device=all(ids.get('main')).find(n=>n.tagName==='INPUT'&&n.placeholder==='Search any brand or model');
 assert.ok(title&&device,'promo headline and all-brand model inputs render');title.value='Service now available';device.value='Google Pixel 7';
@@ -68,9 +70,17 @@ assert.match(ids.get('main').textContent,/Service now available/,'cancel returns
 (async()=>{
 const imageResult=context.promoImageSearch('Samsung Galaxy S24',(...args)=>{context.lastImageChoice=args});
 await new Promise(resolve=>setImmediate(resolve));
+await new Promise(resolve=>setImmediate(resolve));
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(commonsQueries.length,2,'model searches are supplemented with brand-wide photos');
 const choose=button(imageResult,'Use image');assert.ok(choose,'device image search returns selectable results');choose.click();
 assert.equal(context.lastImageChoice[0],'https://images.example/test.jpg','image result passes an image URL');
 assert.match(context.lastImageChoice[2],/Test photographer/,'image credit is included with search result');
+commonsNoResults=true;const fallback=context.promoImageSearch('Tecno Camon 30',(...args)=>{context.lastFallbackChoice=args});
+await new Promise(resolve=>setImmediate(resolve));await new Promise(resolve=>setImmediate(resolve));await new Promise(resolve=>setImmediate(resolve));await new Promise(resolve=>setImmediate(resolve));
+const useFallback=button(fallback,'Use phone illustration');assert.ok(useFallback,'a selectable branded illustration appears when Commons has no photos');useFallback.click();
+assert.match(context.lastFallbackChoice[0],/^data:image\/svg\+xml/,'the fallback is a real local image, not a blank result');
+const allBrands=all(ids.get('nav'));
 
 button(ids.get('nav'),'Settings').click();
 const theme=all(ids.get('main')).find(n=>n.tagName==='SELECT'&&n.name==='theme');
@@ -81,5 +91,5 @@ assert.equal(JSON.parse(storage.get('softwaresoft.deviceDesk.v1')).settings.them
 const dark=all(ids.get('main')).find(n=>n.tagName==='SELECT'&&n.name==='theme');dark.value='dark';
 all(ids.get('main')).find(n=>n.tagName==='FORM').onsubmit({preventDefault(){}});
 assert.equal(document.documentElement.dataset.theme,'dark','classic dark appearance can be restored');
-console.log('PASS promo open, save, edit, cancel; device image search and credit; light setting, apply, persist');
+console.log('PASS promo open, save, edit, cancel; model + brand image search and credit; light setting, apply, persist');
 })().catch(error=>{console.error(error);process.exitCode=1});

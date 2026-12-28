@@ -450,18 +450,50 @@ function promoCardCanvas(p,deviceImage){
   if(p.imageCredit){ctx.font='400 12px Segoe UI,Arial';ctx.fillText(('Image credit: '+p.imageCredit).slice(0,115),112,1880)}
   return canvas;
 }
+const promoImageBrands=[['Apple','apple',['iphone']],['Samsung','samsung',['galaxy']],['Google Pixel','pixel',['google']],['Motorola / Moto','motorola',['moto']],['LG','lg',[]],['Tecno','tecno',[]],['Infinix','infinix',[]],['Huawei','huawei',[]],['Xiaomi / Redmi','xiaomi',['redmi','poco']],['Nokia','nokia',[]],['OnePlus','oneplus',[]],['Oppo','oppo',[]],['Vivo','vivo',[]],['Sony','sony',['xperia']],['Asus','asus',['zenfone','rog']],['Itel','itel',[]],['Realme','realme',[]],['ZTE','zte',[]]];
 function promoImageSearch(query,onChoose){
-  const results=el('div',{class:'promo-image-results'}),status=el('p',{class:'muted',role:'status'});const term=query.trim();
-  if(!term){status.textContent='Select a phone model first to search Wikimedia Commons images.';return el('div',{},status,results)}
-  status.textContent='Searching Wikimedia Commons for device images…';
-  const url='https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch='+encodeURIComponent('filetype:bitmap '+term+' smartphone')+'&gsrnamespace=6&gsrlimit=8&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=420&format=json&origin=*';
-  fetch(url).then(r=>{if(!r.ok)throw Error('Image search is unavailable');return r.json()}).then(data=>{
-    const pages=Object.values(data.query?.pages||{}).filter(x=>x.imageinfo?.[0]?.thumburl);
-    if(!pages.length){status.textContent='No matching images found. Upload a device photo or use the illustrated device card.';return}
-    status.textContent='Choose an image. Search results are from Wikimedia Commons.';
-    results.replaceChildren(...pages.map(page=>{const info=page.imageinfo[0],meta=info.extmetadata||{},plain=v=>{const box=document.createElement('span');box.innerHTML=v||'';return box.textContent.trim()},author=plain(meta.Artist?.value),license=plain(meta.LicenseShortName?.value),credit=[page.title.replace(/^File:/,''),author,license].filter(Boolean).join(' · '),image=el('img',{src:info.thumburl,alt:page.title,loading:'lazy'}),choose=btn('Use image',()=>onChoose(info.thumburl,page.title,credit),'ghost');return el('div',{class:'promo-image-option'},image,el('small',{},page.title.replace(/^File:/,'')),choose)}));
-  }).catch(()=>{status.textContent='Image search could not connect. Upload a device photo or use the illustrated device card.'});
+  const results=el('div',{class:'promo-image-results'}),status=el('p',{class:'muted',role:'status'});const term=String(query||'').trim();
+  const brand=promoImageBrands.find(([label,key,aliases=[]])=>term.toLowerCase().includes(label.toLowerCase())||[key,...aliases].some(word=>new RegExp('(^|\\W)'+word+'(\\W|$)','i').test(term)));
+  const request=async search=>{
+    const params=new URLSearchParams({action:'query',generator:'search',gsrsearch:'filetype:bitmap '+search,gsrnamespace:'6',gsrlimit:'20',prop:'imageinfo',iiprop:'url|extmetadata',iiurlwidth:'420',format:'json',origin:'*'});
+    const response=await fetch('https://commons.wikimedia.org/w/api.php?'+params.toString());if(!response.ok)throw Error('Image search is unavailable');
+    const data=await response.json();return Object.values(data.query?.pages||{}).filter(x=>x.imageinfo?.[0]?.thumburl);
+  };
+  const plain=value=>{const box=document.createElement('span');box.innerHTML=value||'';return box.textContent.trim()};
+  function showFallback(reason){
+    status.textContent=reason+' A ready-to-use device illustration is available for '+(term||'this brand')+'.';
+    const image=el('img',{src:promoFallbackImage(term||'Phone'),alt:'Generated '+(term||'phone')+' illustration'});
+    const use=btn('Use phone illustration',()=>onChoose(image.src,'Generated phone illustration for '+(term||'phone'),'Original softwaresoft device illustration'),'ghost');
+    results.replaceChildren(el('div',{class:'promo-image-option promo-generated-option'},image,el('small',{},'Built-in illustration · '+(term||'Any phone model')),use));
+  }
+  function showPages(pages,label){
+    const unique=[...new Map(pages.map(page=>[page.title,page])).values()].slice(0,20);
+    if(!unique.length){showFallback('No licensed photo matched this search.');return}
+    status.textContent=label+' · '+unique.length+' image options from Wikimedia Commons. Each image keeps its file credit.';
+    results.replaceChildren(...unique.map(page=>{
+      const info=page.imageinfo[0],meta=info.extmetadata||{},author=plain(meta.Artist?.value),license=plain(meta.LicenseShortName?.value),credit=[page.title.replace(/^File:/,''),author,license].filter(Boolean).join(' · ');
+      const image=el('img',{src:info.thumburl,alt:page.title,loading:'lazy'});
+      const choose=btn('Use image',()=>onChoose(info.thumburl,page.title,credit),'ghost');
+      image.onerror=()=>{image.onerror=null;image.src=promoFallbackImage(page.title);choose.disabled=true;choose.textContent='Photo unavailable'};
+      return el('div',{class:'promo-image-option'},image,el('small',{},page.title.replace(/^File:/,'')),choose);
+    }));
+  }
+  if(!term){status.textContent='Choose a phone model above or pick a brand below. A built-in phone illustration is always available.';return el('div',{},status,results)}
+  status.textContent='Searching photos for '+term+'…';
+  (async()=>{
+    try{
+      const exact=await request('"'+term+'" smartphone phone');
+      if(!brand){showPages(exact,'Model search: '+term);return}
+      status.textContent='Adding '+brand[0]+' phone photos to the model results…';
+      const general=await request(brand[1]+' smartphone mobile phone');showPages([...exact,...general],'Model + '+brand[0]+' search');
+    }catch{showFallback('Commons image search is unavailable right now.')}
+  })();
   return el('div',{},status,results);
+}
+function promoFallbackImage(label='Phone'){
+  const safe=String(label).replace(/[<>&"']/g,'').slice(0,30)||'Phone';
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 260"><rect width="420" height="260" rx="16" fill="#edf4ee"/><rect x="152" y="24" width="116" height="212" rx="23" fill="#315e43"/><rect x="161" y="35" width="98" height="190" rx="16" fill="#f8faf8"/><rect x="188" y="42" width="44" height="6" rx="3" fill="#a9b8ad"/><circle cx="210" cy="211" r="5" fill="#91c6a0"/><text x="210" y="142" text-anchor="middle" font-family="Arial" font-size="16" font-weight="700" fill="#315e43">'+safe+'</text></svg>';
+  return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
 }
 function promoForm(existing){
   const p=existing||{title:'',device:'',description:'',cta:'MESSAGE US ON WHATSAPP',imageUrl:'',imageData:''};
@@ -472,18 +504,20 @@ function promoForm(existing){
   const imageInput=el('input',{type:'file',accept:'image/*'}),preview=el('div',{class:'promo-preview'}),resultBox=el('div',{class:'promo-search-area'}),error=el('p',{class:'muted',role:'alert'});
   let searchTimer;
   function updateSuggestions(){clearTimeout(searchTimer);searchTimer=setTimeout(()=>{const q=device.value.trim().toLowerCase();suggestions.replaceChildren(...(q?catalog.filter(x=>[x.brand,x.model,x.code].join(' ').toLowerCase().includes(q)).slice(0,12).map(x=>el('option',{value:x.brand+' '+x.model+(x.code?' ('+x.code+')':'')})):[]));},100)}
-  function drawPreview(){const pane=el('div',{class:'promo-art'});if(selected){const img=el('img',{src:selected,alt:'Selected device for promotion'});img.onerror=()=>{selected='';drawPreview()};pane.append(img)}else pane.append(el('div',{class:'promo-phone-placeholder'},el('span',{},'S'),el('strong',{},device.value||'Your device')));
+  function drawPreview(){const pane=el('div',{class:'promo-art'});if(selected){const img=el('img',{src:selected,alt:'Selected device for promotion'});img.onerror=()=>{selected=promoFallbackImage(device.value||'Phone');imageCredit='Original softwaresoft device illustration';drawPreview()};pane.append(img)}else pane.append(el('div',{class:'promo-phone-placeholder'},el('span',{},'S'),el('strong',{},device.value||'Your device')));
     pane.append(el('div',{class:'promo-art-copy'},el('small',{},(state.settings.business||'softwaresoft')+' · SERVICE UPDATE'),el('h2',{},title.value||'Your new service'),el('strong',{},device.value||'All phone models'),el('p',{},desc.value||'Add a short message for your clients.'),el('span',{},cta.value||'MESSAGE US ON WHATSAPP'),el('small',{},'Customer-authorized services only'),imageCredit?el('small',{},'Image credit: '+imageCredit):null));preview.replaceChildren(pane)}
   [title,device,desc,cta].forEach(x=>x.addEventListener('input',()=>{if(x===device)updateSuggestions();drawPreview()}));
   imageInput.onchange=async()=>{const f=imageInput.files?.[0];if(!f)return;imageBusy=true;error.textContent='Loading image…';try{if(!f.type.startsWith('image/')||f.size>12*1024*1024)throw Error('Choose an image under 12 MB.');selected=await resizePhoto(f);imageCredit='';error.textContent='Uploaded image selected.';drawPreview()}catch(e){error.textContent=e.message||'Could not read the image.'}finally{imageBusy=false;imageInput.value=''}};
-  function loadSearch(){resultBox.replaceChildren(promoImageSearch(device.value,(url,name,credit)=>{selected=url;imageCredit=credit||name;error.textContent='Commons image selected. Credit will be included in the exported promo.';drawPreview()}))}
+  function chooseImage(url,name,credit){selected=url;imageCredit=credit||name;error.textContent='Commons image selected. Credit will be included in the exported promo.';drawPreview()}
+  function loadSearch(query=device.value){resultBox.replaceChildren(promoImageSearch(query,chooseImage))}
+  const brandShortcuts=el('div',{class:'promo-brand-shortcuts'},...promoImageBrands.map(([label])=>btn(label,()=>loadSearch(label+' smartphone'),'ghost')));
   drawPreview();
   const editor=el('div',{class:'promo-editor'},el('div',{class:'fields'},
     el('div',{class:'field'},el('label',{},'Offer headline',title)),
     el('div',{class:'field'},el('label',{},'Phone brand or model',device),suggestions),
     el('div',{class:'field full'},el('label',{},'Client message',desc)),
     el('div',{class:'field full'},el('label',{},'Button text',cta)),
-    el('div',{class:'field full promo-image-control'},el('strong',{},'Device image'),btn('Search Commons images',loadSearch,'ghost'),el('label',{},'Upload your own phone image',imageInput),resultBox)),error,
+    el('div',{class:'field full promo-image-control'},el('strong',{},'Device photos · model and brand image library'),btn('Search model + brand photos',loadSearch,'ghost'),el('label',{},'Upload your own phone image',imageInput),brandShortcuts,resultBox)),error,
     el('div',{class:'promo-preview-wrap'},el('h3',{},'Preview · WhatsApp Status'),preview),
     el('div',{class:'form-actions'},btn('Cancel',()=>{promoEditing=null;promoEditorOpen=false;render()},'ghost'),btn(existing?'Save changes':'Save promo',()=>{
       if(imageBusy){error.textContent='Wait for the image to finish loading.';return}
