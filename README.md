@@ -43,8 +43,9 @@ Apple update links open official resources.
 
 ## Apple firmware updates
 
-The GitHub Actions workflow refreshes `firmware-feed.json` from the signed
-IPSW.me firmware catalog once a day, including when every local PC is off.
+The GitHub Actions workflow refreshes `firmware-feed.json` from Apple's
+current public release page and the signed IPSW.me firmware catalog every six
+hours, including when every local PC is off.
 Device Desk fetches that cloud feed when it opens and checks again every
 15 minutes while open. A new release stays marked in the dashboard and Update
 resources view until it is marked as seen. The notice identifies public
