@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const catalog=window.DEVICE_CATALOG||[];
 const storageKey='softwaresoft.deviceDesk.v1';
-const fresh=()=>({version:1,settings:{business:'softwaresoft',currency:'XAF'},jobs:[],parts:[],invoices:[]});
+const fresh=()=>({version:1,settings:{business:'softwaresoft',currency:'XAF'},jobs:[],parts:[],invoices:[],promos:[]});
 const statuses=['Received','Diagnosing','Awaiting parts','In repair','Pending','Ready','Collected','Not available'];
 const outcomes=['Completed','Pending','Not available'];
 const authorizationStatement='I confirm that I own this device or have the owner’s permission to request the service described above. I authorize softwaresoft to perform only that agreed service. I understand that softwaresoft does not knowingly assist with stolen devices or unauthorized requests.';
@@ -15,14 +15,14 @@ let state=fresh(),storageOK=true;
 function validState(s){
   return s&&s.version===1&&s.settings&&typeof s.settings.business==='string'&&
     ['XAF','XOF','USD','EUR','GBP','NGN'].includes(s.settings.currency)&&
-    ['jobs','parts','invoices'].every(k=>Array.isArray(s[k]))&&
+    ['jobs','parts','invoices'].every(k=>Array.isArray(s[k]))&&(!s.promos||Array.isArray(s.promos))&&
     s.jobs.every(j=>j&&typeof j.id==='string'&&typeof j.model==='string'&&statuses.includes(j.status)&&
       validPhoto(j.intakePhoto)&&(!j.outcomes||Array.isArray(j.outcomes)&&j.outcomes.every(o=>o&&outcomes.includes(o.status)&&typeof o.number==='string'&&typeof o.date==='string'&&validPhoto(o.photo)))&&
       (!j.signature||Array.isArray(j.signature)&&j.signature.every(stroke=>Array.isArray(stroke)&&stroke.every(p=>Array.isArray(p)&&p.length===2&&p.every(v=>Number.isFinite(v)&&v>=0&&v<=1)))))&&
     s.parts.every(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&Number.isFinite(p.stock)&&p.stock>=0&&Number.isFinite(p.price)&&p.price>=0)&&
     s.invoices.every(i=>i&&typeof i.id==='string'&&typeof i.number==='string'&&Array.isArray(i.lines)&&i.lines.every(l=>l&&typeof l.description==='string'&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0));
 }
-try{const raw=localStorage.getItem(storageKey);if(raw){const parsed=JSON.parse(raw);if(validState(parsed))state=parsed;else storageOK=false}}catch{storageOK=false}
+try{const raw=localStorage.getItem(storageKey);if(raw){const parsed=JSON.parse(raw);if(validState(parsed))state={...parsed,promos:parsed.promos||[]};else storageOK=false}}catch{storageOK=false}
 let current='Dashboard',catalogPage=0,toastTimer;
 let firmwareFeed=null,firmwareError='',firmwareUnseen=[],firmwareToastKey='';
 function toast(message){$('toast').textContent=message;$('toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',3400)}
@@ -43,6 +43,7 @@ const paths={
   Dashboard:'M3 3h8v8H3z M13 3h8v5h-8z M13 10h8v11h-8z M3 13h8v8H3z',
   'Phone catalog':'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M10 18h4',
   'Repair jobs':'M14 6a5 5 0 0 0-6 6L3 17l4 4 5-5a5 5 0 0 0 6-6l-3 3-4-4z',
+  'Service promos':'M12 3v18 M3 12h18 M5.6 5.6l12.8 12.8 M18.4 5.6 5.6 18.4',
   Invoices:'M6 2h9l4 4v16l-3-2-4 2-4-2-3 2V3z M9 9h6 M9 13h6',
   'Update resources':'M12 3v12 M7 10l5 5 5-5 M4 17v4h16v-4',
   Settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M19 5l-2 2 M7 17l-2 2'
@@ -418,6 +419,95 @@ function jobsView(){
   q.oninput=draw;s.onchange=draw;draw();
   return el('div',{},heading('Repair jobs','Track devices from intake to collection.',btn('+ New repair job',()=>jobForm())),panel('Job register',el('div',{},el('div',{class:'toolbar'},q,s),list)));
 }
+function promoCardCanvas(p,deviceImage){
+  const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1920;
+  const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas is unavailable');
+  const bg=ctx.createLinearGradient(0,0,1080,1920);bg.addColorStop(0,'#17201e');bg.addColorStop(.5,'#26332e');bg.addColorStop(1,'#111817');ctx.fillStyle=bg;ctx.fillRect(0,0,1080,1920);
+  ctx.fillStyle='#91c6a0';ctx.globalAlpha=.14;ctx.beginPath();ctx.arc(930,330,390,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
+  const round=(x,y,w,h,r,color)=>{ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()};
+  round(70,70,940,1780,52,'#202b28');
+  round(112,118,100,100,28,'#91c6a0');ctx.fillStyle='#17231e';ctx.font='800 63px Segoe UI,Arial';ctx.textAlign='center';ctx.fillText('S',162,190);
+  ctx.textAlign='left';ctx.fillStyle='#eff5f0';ctx.font='700 34px Segoe UI,Arial';ctx.fillText((state.settings.business||'softwaresoft').toUpperCase(),240,160);
+  ctx.fillStyle='#a8bbb0';ctx.font='500 20px Segoe UI,Arial';ctx.fillText('INCORPORATED  |  SYSTEMS',240,195);
+  round(112,270,225,48,24,'#345440');ctx.fillStyle='#d4efdb';ctx.font='700 19px Segoe UI,Arial';ctx.fillText('SERVICE UPDATE',136,301);
+  ctx.fillStyle='#f5f7f5';ctx.font='800 68px Segoe UI,Arial';const words=(p.title||'NEW SERVICE').trim().split(/\s+/);let line='',lines=[],max=850;
+  for(const word of words){const next=line?line+' '+word:word;if(ctx.measureText(next).width>max&&line){lines.push(line);line=word}else line=next}if(line)lines.push(line);
+  let y=420;for(const item of lines.slice(0,3)){ctx.fillText(item,112,y);y+=82}
+  round(112,690,856,610,36,'#18211f');
+  if(deviceImage){try{const ratio=Math.min(680/deviceImage.width,520/deviceImage.height),w=deviceImage.width*ratio,h=deviceImage.height*ratio;ctx.drawImage(deviceImage,540-w/2,735+(520-h)/2,w,h)}catch{}}
+  else{
+    const phoneX=393,phoneY=738,phoneW=294,phoneH=512;round(phoneX,phoneY,phoneW,phoneH,40,'#53645a');round(phoneX+13,phoneY+13,phoneW-26,phoneH-26,32,'#111816');
+    round(phoneX+27,phoneY+34,phoneW-54,phoneH-68,24,'#27332d');round(phoneX+97,phoneY+19,100,11,7,'#75857a');
+    ctx.fillStyle='#91c6a0';ctx.font='700 23px Segoe UI,Arial';ctx.textAlign='center';ctx.fillText((p.device||'YOUR DEVICE').slice(0,28),540,1000);ctx.textAlign='left';
+  }
+  ctx.fillStyle='#91c6a0';ctx.font='650 27px Segoe UI,Arial';ctx.fillText((p.device||'All phone models').toUpperCase().slice(0,54),112,1390);
+  ctx.fillStyle='#e4ebe5';ctx.font='500 32px Segoe UI,Arial';const desc=(p.description||'Professional service. Contact us for details.').trim().split(/\s+/);line='';lines=[];
+  for(const word of desc){const next=line?line+' '+word:word;if(ctx.measureText(next).width>830&&line){lines.push(line);line=word}else line=next}if(line)lines.push(line);
+  y=1460;for(const item of lines.slice(0,4)){ctx.fillText(item,112,y);y+=46}
+  round(112,1690,856,82,18,'#91c6a0');ctx.fillStyle='#17231e';ctx.font='750 25px Segoe UI,Arial';ctx.textAlign='center';ctx.fillText((p.cta||'MESSAGE US ON WHATSAPP').toUpperCase().slice(0,48),540,1742);ctx.textAlign='left';
+  ctx.fillStyle='#a8bbb0';ctx.font='500 17px Segoe UI,Arial';ctx.fillText('Customer-authorized services only',112,1818);ctx.fillText('Smart Solutions, Seamless Systems.',112,1848);
+  if(p.imageCredit){ctx.font='400 12px Segoe UI,Arial';ctx.fillText(('Image credit: '+p.imageCredit).slice(0,115),112,1880)}
+  return canvas;
+}
+function promoImageSearch(query,onChoose){
+  const results=el('div',{class:'promo-image-results'}),status=el('p',{class:'muted',role:'status'});const term=query.trim();
+  if(!term){status.textContent='Select a phone model first to search Wikimedia Commons images.';return el('div',{},status,results)}
+  status.textContent='Searching Wikimedia Commons for device images…';
+  const url='https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch='+encodeURIComponent('filetype:bitmap '+term+' smartphone')+'&gsrnamespace=6&gsrlimit=8&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=420&format=json&origin=*';
+  fetch(url).then(r=>{if(!r.ok)throw Error('Image search is unavailable');return r.json()}).then(data=>{
+    const pages=Object.values(data.query?.pages||{}).filter(x=>x.imageinfo?.[0]?.thumburl);
+    if(!pages.length){status.textContent='No matching images found. Upload a device photo or use the illustrated device card.';return}
+    status.textContent='Choose an image. Search results are from Wikimedia Commons.';
+    results.replaceChildren(...pages.map(page=>{const info=page.imageinfo[0],meta=info.extmetadata||{},plain=v=>{const box=document.createElement('span');box.innerHTML=v||'';return box.textContent.trim()},author=plain(meta.Artist?.value),license=plain(meta.LicenseShortName?.value),credit=[page.title.replace(/^File:/,''),author,license].filter(Boolean).join(' · '),image=el('img',{src:info.thumburl,alt:page.title,loading:'lazy'}),choose=btn('Use image',()=>onChoose(info.thumburl,page.title,credit),'ghost');return el('div',{class:'promo-image-option'},image,el('small',{},page.title.replace(/^File:/,'')),choose)}));
+  }).catch(()=>{status.textContent='Image search could not connect. Upload a device photo or use the illustrated device card.'});
+  return el('div',{},status,results);
+}
+function promoForm(existing){
+  const p=existing||{title:'',device:'',description:'',cta:'MESSAGE US ON WHATSAPP',imageUrl:'',imageData:''};
+  let selected=p.imageData||p.imageUrl||'',imageCredit=p.imageCredit||'';let imageBusy=false;
+  const title=el('input',{value:p.title,placeholder:'e.g. FRP service now available',maxlength:80}),device=el('input',{value:p.device,placeholder:'Search any brand or model',list:'promo-device-options',maxlength:90});
+  const suggestions=el('datalist',{id:'promo-device-options'});const desc=el('textarea',{placeholder:'Add a short description for your clients',maxlength:240});desc.value=p.description||'';
+  const cta=el('input',{value:p.cta||'MESSAGE US ON WHATSAPP',maxlength:48});
+  const imageInput=el('input',{type:'file',accept:'image/*'}),preview=el('div',{class:'promo-preview'}),resultBox=el('div',{class:'promo-search-area'}),error=el('p',{class:'muted',role:'alert'});
+  let searchTimer;
+  function updateSuggestions(){clearTimeout(searchTimer);searchTimer=setTimeout(()=>{const q=device.value.trim().toLowerCase();suggestions.replaceChildren(...(q?catalog.filter(x=>[x.brand,x.model,x.code].join(' ').toLowerCase().includes(q)).slice(0,12).map(x=>el('option',{value:x.brand+' '+x.model+(x.code?' ('+x.code+')':'')})):[]));},100)}
+  function drawPreview(){const pane=el('div',{class:'promo-art'});if(selected){const img=el('img',{src:selected,alt:'Selected device for promotion'});img.onerror=()=>{selected='';drawPreview()};pane.append(img)}else pane.append(el('div',{class:'promo-phone-placeholder'},el('span',{},'S'),el('strong',{},device.value||'Your device')));
+    pane.append(el('div',{class:'promo-art-copy'},el('small',{},(state.settings.business||'softwaresoft')+' · SERVICE UPDATE'),el('h2',{},title.value||'Your new service'),el('strong',{},device.value||'All phone models'),el('p',{},desc.value||'Add a short message for your clients.'),el('span',{},cta.value||'MESSAGE US ON WHATSAPP'),el('small',{},'Customer-authorized services only'),imageCredit?el('small',{},'Image credit: '+imageCredit):null));preview.replaceChildren(pane)}
+  [title,device,desc,cta].forEach(x=>x.addEventListener('input',()=>{if(x===device)updateSuggestions();drawPreview()}));
+  imageInput.onchange=async()=>{const f=imageInput.files?.[0];if(!f)return;imageBusy=true;error.textContent='Loading image…';try{if(!f.type.startsWith('image/')||f.size>12*1024*1024)throw Error('Choose an image under 12 MB.');selected=await resizePhoto(f);imageCredit='';error.textContent='Uploaded image selected.';drawPreview()}catch(e){error.textContent=e.message||'Could not read the image.'}finally{imageBusy=false;imageInput.value=''}};
+  function loadSearch(){resultBox.replaceChildren(promoImageSearch(device.value,(url,name,credit)=>{selected=url;imageCredit=credit||name;error.textContent='Commons image selected. Credit will be included in the exported promo.';drawPreview()}))}
+  drawPreview();
+  const editor=el('div',{class:'promo-editor'},el('div',{class:'fields'},
+    el('div',{class:'field'},el('label',{},'Offer headline',title)),
+    el('div',{class:'field'},el('label',{},'Phone brand or model',device),suggestions),
+    el('div',{class:'field full'},el('label',{},'Client message',desc)),
+    el('div',{class:'field full'},el('label',{},'Button text',cta)),
+    el('div',{class:'field full promo-image-control'},el('strong',{},'Device image'),btn('Search Commons images',loadSearch,'ghost'),el('label',{},'Upload your own phone image',imageInput),resultBox)),error,
+    el('div',{class:'promo-preview-wrap'},el('h3',{},'Preview · WhatsApp Status'),preview),
+    el('div',{class:'form-actions'},btn('Cancel',closeModal,'ghost'),btn(existing?'Save changes':'Save promo',()=>{
+      if(imageBusy){error.textContent='Wait for the image to finish loading.';return}
+      if(!title.value.trim()){error.textContent='Enter a service headline.';return}
+      const record={...p,id:existing?.id||uid(),title:title.value.trim(),device:device.value.trim()||'All phone models',description:desc.value.trim(),cta:cta.value.trim()||'MESSAGE US ON WHATSAPP',imageData:selected.startsWith('data:image/')?selected:'',imageUrl:selected.startsWith('http')?selected:'',imageCredit,updatedAt:today()};
+      if(existing)state.promos=state.promos.map(x=>x.id===existing.id?record:x);else state.promos.push(record);
+      if(save()){closeModal();render();toast('Service promo saved')}
+    })));
+  openModal(existing?'Edit service promo':'Create service promo',editor);
+}
+function promoDownload(p){
+  const finish=image=>{try{const canvas=promoCardCanvas(p,image),a=el('a',{href:canvas.toDataURL('image/png'),download:'softwaresoft-service-'+(p.device||'phone').replace(/[^a-z0-9]+/gi,'-').toLowerCase()+'.png'});document.body.append(a);a.click();a.remove()}catch{toast('Could not create the promo image. Try a different device image.')}};
+  if(!p.imageData&&!p.imageUrl){finish(null);return}
+  const img=new Image();img.crossOrigin='anonymous';img.onload=()=>finish(img);img.onerror=()=>{toast('The selected image could not be loaded for download. Choose or upload another one.');finish(null)};img.src=p.imageData||p.imageUrl;
+}
+async function promoShare(p){
+  if(p.imageData||!p.imageUrl){try{const canvas=promoCardCanvas(p,p.imageData?await new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=reject;img.src=p.imageData}):null);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(blob&&navigator.canShare?.({files:[new File([blob],'softwaresoft-service.png',{type:'image/png'})]})){await navigator.share({files:[new File([blob],'softwaresoft-service.png',{type:'image/png'})],text:p.title});return}}catch(e){if(e.name==='AbortError')return}}
+  promoDownload(p);window.open('https://wa.me/?text='+encodeURIComponent(p.title+' — '+p.device),'_blank','noopener,noreferrer');toast('Promo image downloaded. Attach it in WhatsApp to share.');
+}
+function promosView(){
+  const cards=[...state.promos].reverse().map(p=>el('article',{class:'promo-saved-card'},el('div',{class:'promo-saved-thumb'},el('span',{},'S'),el('strong',{},p.device||'All phone models')),el('div',{class:'promo-saved-info'},el('h3',{},p.title),el('p',{class:'muted'},p.description||'Service announcement'),el('div',{class:'row-actions'},btn('Edit',()=>promoForm(p),'ghost'),btn('Download PNG',()=>promoDownload(p),'subtle'),btn('Share',()=>promoShare(p)),btn('Delete',()=>{if(confirm('Delete this saved promo?')){state.promos=state.promos.filter(x=>x.id!==p.id);if(save())render()}} ,'danger')))));
+  return el('div',{},heading('Service promos','Create branded service announcements for WhatsApp Status and client chats.',btn('+ New service promo',()=>promoForm())),
+    el('section',{class:'promo-intro'},el('div',{class:'eyebrow'},'softwaresoft · Service announcements'),el('h2',{},'Turn a service update into a shareable post.'),el('p',{class:'muted'},'Search across phone brands and models, add your service details, preview the branded layout, and save a PNG for WhatsApp.')),
+    panel('Saved promos',cards.length?el('div',{class:'promo-saved-list'},cards):empty('No service promos yet','Create a post for a service you want clients to know about.',btn('+ New service promo',()=>promoForm()))));
+}
 function invoiceForm(job){
   const existing=state.invoices.find(i=>i.jobId===job.id);
   if(existing){invoiceDetail(existing);return}
@@ -550,11 +640,11 @@ $('restoreInput').onchange=async e=>{
   try{
     const imported=JSON.parse(await file.text());if(!validState(imported))throw Error('Invalid backup');
     if(!confirm('Replace this browser’s current workspace with the selected backup?'))return;
-    state=imported;const saved=save();render();if(saved)toast('Backup restored');
+    state={...imported,promos:imported.promos||[]};const saved=save();render();if(saved)toast('Backup restored');
   }catch{toast('Could not restore this file. Select a Device Desk JSON backup.')}
 };
 function render(){
-  nav();const views={'Dashboard':dashboard,'Phone catalog':catalogView,'Repair jobs':jobsView,'Invoices':invoicesView,'Update resources':resourcesView,'Settings':settingsView};
+  nav();const views={'Dashboard':dashboard,'Phone catalog':catalogView,'Repair jobs':jobsView,'Service promos':promosView,'Invoices':invoicesView,'Update resources':resourcesView,'Settings':settingsView};
   const view=views[current]();$('main').replaceChildren(view);
   if(!storageOK)$('main').prepend(el('div',{class:'notice'},'Browser storage could not be read or saved. Export a backup before closing.'));
 }
