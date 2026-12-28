@@ -5,12 +5,13 @@ const assert=require('node:assert/strict');
 class FakeNode{
   constructor(tag='div',text=''){
     this.tagName=tag.toUpperCase();this.children=[];this.attrs={};this.listeners={};this.style={};this.dataset={};this.className='';this.value='';this.name='';this.type='';this.open=false;this.hidden=false;this._text=text;this.classList={remove(){},add(){},toggle(){}};
+    if(this.tagName==='INPUT')Object.defineProperty(this,'list',{get:()=>this.attrs.list||'',configurable:true});
   }
   append(...nodes){for(const node of nodes){if(node!==null&&node!==undefined)this.children.push(node)}}
   appendChild(node){this.append(node);return node}
   replaceChildren(...nodes){this.children=[];this._text='';this.append(...nodes)}
   addEventListener(name,fn){this.listeners[name]=fn}
-  setAttribute(name,value){this.attrs[name]=String(value);this[name]=String(value)}
+  setAttribute(name,value){this.attrs[name]=String(value);if(name!=='list')this[name]=String(value)}
   get textContent(){return this._text+this.children.map(x=>x.textContent||'').join('')}
   set textContent(value){this.children=[];this._text=String(value)}
   set innerHTML(value){this._text=String(value).replace(/<[^>]*>/g,'')}

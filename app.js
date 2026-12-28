@@ -34,7 +34,7 @@ function el(tag,attrs={},...children){
     if(k==='class')n.className=v;
     else if(k.startsWith('on')&&typeof v==='function')n.addEventListener(k.slice(2),v);
     else if(k==='text')n.textContent=v;
-    else if(k in n)n[k]=v;
+    else if(k in n){try{n[k]=v}catch{n.setAttribute(k,v)}}
     else n.setAttribute(k,v);
   }
   for(const c of children.flat(Infinity))if(c!==null&&c!==undefined)n.append(c instanceof Node?c:document.createTextNode(String(c)));
