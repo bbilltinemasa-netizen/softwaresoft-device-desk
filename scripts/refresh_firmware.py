@@ -105,9 +105,9 @@ def main() -> int:
         platform_items = [item for item in results if item["platform"] == platform]
         if not platform_items:
             continue
-        newest_date = max(date_value(item["postingDate"]) for item in platform_items)
-        newest_items = [item for item in platform_items if date_value(item["postingDate"]) == newest_date]
-        representative = max(newest_items, key=lambda item: version_value(item["version"]))
+        # Version is the primary sort because Apple can publish a backport for
+        # older hardware after the current major iOS release.
+        representative = max(platform_items, key=lambda item: (version_value(item["version"]), date_value(item["postingDate"])))
         matching = [item for item in results if item["platform"] == platform and item["version"] == representative["version"] and item["build"] == representative["build"]]
         release = {
             "platform": platform,
