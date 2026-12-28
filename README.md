@@ -52,9 +52,9 @@ resources view until it is marked as seen. The notice identifies public
 release versions; it does not install firmware or replace Apple's update tools.
 
 Automatic WhatsApp notices are supported by the same cloud workflow. To enable
-them, add `WHATSAPP_ACCESS_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID` as repository
-secrets. Add `WHATSAPP_RECIPIENT` and `WHATSAPP_TEMPLATE_NAME` as repository
-variables. The approved template must accept one text parameter in its body.
+them, add `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, and
+`WHATSAPP_RECIPIENT` as repository secrets. Add `WHATSAPP_TEMPLATE_NAME` as a
+repository variable. The approved template must accept one text parameter in its body.
 Optional variables are `WHATSAPP_TEMPLATE_LANGUAGE` (defaults to `en_US`) and
 `WHATSAPP_GRAPH_VERSION` (defaults to `v27.0`). The app itself never stores or
 exposes the WhatsApp token.

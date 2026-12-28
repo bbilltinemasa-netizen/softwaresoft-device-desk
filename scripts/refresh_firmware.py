@@ -48,7 +48,7 @@ def version_value(value: str) -> tuple[int, ...]:
     return tuple(int(part) for part in re.findall(r"\d+", str(value))) or (0,)
 
 
-def latest_apple_version() -> str:
+def latest_apple_versions() -> dict[str, str]:
     request = urllib.request.Request(
         APPLE_RELEASES_URL,
         headers={"User-Agent": "Mozilla/5.0 (compatible; softwaresoft-device-desk/1.0)"},
@@ -57,10 +57,21 @@ def latest_apple_version() -> str:
         page = response.read().decode("utf-8", errors="replace")
     text = html.unescape(re.sub(r"<[^>]+>", " ", page))
     text = re.sub(r"\s+", " ", text)
-    match = re.search(r"latest version of iOS and iPadOS is\s+([0-9]+(?:\.[0-9]+)+)", text, re.IGNORECASE)
-    if not match:
+    combined = re.search(r"latest version of iOS and iPadOS is\s+([0-9]+(?:\.[0-9]+)+)", text, re.IGNORECASE)
+    if combined:
+        return {"iOS": combined.group(1), "iPadOS": combined.group(1)}
+    versions = {}
+    for platform in ("iOS", "iPadOS"):
+        match = re.search(rf"latest version of {platform} is\s+([0-9]+(?:\.[0-9]+)+)", text, re.IGNORECASE)
+        if match:
+            versions[platform] = match.group(1)
+    if not versions:
         raise RuntimeError("Apple's security releases page did not contain its current iOS/iPadOS version line.")
-    return match.group(1)
+    if "iOS" not in versions and "iPadOS" in versions:
+        versions["iOS"] = versions["iPadOS"]
+    if "iPadOS" not in versions and "iOS" in versions:
+        versions["iPadOS"] = versions["iOS"]
+    return versions
 
 
 def latest_for_device(identifier: str) -> dict | None:
@@ -91,7 +102,7 @@ def write_output(changed: bool, new_releases: list[dict]) -> None:
 
 
 def main() -> int:
-    apple_version = latest_apple_version()
+    apple_versions = latest_apple_versions()
     devices_data = fetch_json(DEVICES_URL)
     if not isinstance(devices_data, list):
         raise RuntimeError("IPSW.me returned an invalid device catalog.")
@@ -122,6 +133,9 @@ def main() -> int:
     for platform in ("iOS", "iPadOS"):
         platform_items = [item for item in results if item["platform"] == platform]
         if not platform_items:
+            continue
+        apple_version = apple_versions.get(platform)
+        if not apple_version:
             continue
         matching = [item for item in platform_items if item["version"] == apple_version]
         representative = max(matching, key=lambda item: date_value(item["postingDate"])) if matching else None
