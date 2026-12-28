@@ -39,13 +39,14 @@ const document={
   addEventListener(){}
 };
 const storage=new Map();
+let confirmMessage='';
 const localStorage={getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,String(value))};
 const commonsQueries=[];
 let commonsNoResults=false;
 const context={document,window:{DEVICE_CATALOG:[],location:{href:'https://example.test/softwaresoft-device-desk/index.html'}},location:{href:'https://example.test/softwaresoft-device-desk/index.html'},Node:FakeNode,FormData:FakeFormData,localStorage,
   fetch:async url=>{if(String(url).includes('commons.wikimedia.org'))commonsQueries.push(String(url));return {ok:true,json:async()=>String(url).includes('commons.wikimedia.org')?(commonsNoResults?{}:{query:{pages:{1:{title:'File:Samsung Galaxy S24 test phone.jpg',imageinfo:[{thumburl:'https://images.example/test.jpg',extmetadata:{Artist:{value:'Test photographer'},LicenseShortName:{value:'CC BY'}}}]},2:{title:'File:Unrelated landscape.jpg',imageinfo:[{thumburl:'https://images.example/unrelated.jpg',extmetadata:{}}]}}}}):{releases:[{platform:'iOS',version:'test',build:'1'}],checkedAt:new Date().toISOString()}}},
   setInterval:()=>0,setTimeout:()=>0,clearTimeout(){},console,URL,URLSearchParams,Blob,Intl,Date,Math,JSON,Number,String,Array,Object,Set,Map,
-  confirm:()=>true,navigator:{},
+  confirm:message=>{confirmMessage=String(message);return true},navigator:{},
 };
 vm.createContext(context);
 vm.runInContext(fs.readFileSync('app.js','utf8'),context,{filename:'app.js'});
@@ -172,5 +173,12 @@ TestNotification.requestPermission=async()=>{TestNotification.permission='grante
 assert.equal(vm.runInContext('state.settings.pickupNotifications',context),true,'notification permission control enables pickup alerts');
 button(ids.get('nav'),'Collection log').click();
 assert.match(ids.get('main').textContent,/Completed and collected/,'recorded completion is visible in collection log');assert.match(ids.get('main').textContent,/Declined and returned/,'declined service return is visible in collection log');
-console.log('PASS promo CRUD, service selection, signed client receipt content, PC and phone WhatsApp shares, outcome receipt + rating, invoice, collection/return, and pickup notifications');
+button(ids.get('nav'),'Repair jobs').click();
+button(ids.get('main'),'+ New repair job').click();
+const jobStatus=all(ids.get('modalBody')).find(n=>n.tagName==='SELECT'&&n.name==='status');assert.ok(jobStatus.children.some(n=>n.value==='Cancelled'),'saved jobs can be marked cancelled');ids.get('closeModal').click();
+const savedJobRow=all(ids.get('main')).find(n=>n.tagName==='TR'&&n.textContent.includes('Test Client'));assert.ok(button(savedJobRow,'Delete'),'saved jobs have a delete action');button(savedJobRow,'Delete').click();
+assert.match(confirmMessage,/linked invoice/,'delete warns that linked invoices will also be removed');
+const afterDelete=JSON.parse(storage.get('softwaresoft.deviceDesk.v1'));
+assert.ok(!afterDelete.jobs.some(j=>j.id==='test-job-1'),'job deletion removes the saved job');assert.ok(!afterDelete.invoices.some(i=>i.jobId==='test-job-1'),'job deletion removes its linked invoice');
+console.log('PASS promo CRUD, services, signed receipt, PC/mobile WhatsApp shares, outcomes, rating, invoice, collection/return, reminders, and confirmed job deletion');
 })().catch(error=>{console.error(error);process.exitCode=1});

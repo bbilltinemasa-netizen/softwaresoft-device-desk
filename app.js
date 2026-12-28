@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 const catalog=window.DEVICE_CATALOG||[];
 const storageKey='softwaresoft.deviceDesk.v1';
 const fresh=()=>({version:1,settings:{business:'softwaresoft',businessWhatsApp:'',currency:'XAF',theme:'dark'},jobs:[],parts:[],invoices:[],promos:[]});
-const statuses=['Received','Diagnosing','Awaiting parts','In repair','Pending','Ready','Collected','Not available'];
+const statuses=['Received','Diagnosing','Awaiting parts','In repair','Pending','Ready','Collected','Not available','Cancelled'];
 const outcomes=['Completed','Pending','Not available'];
 const handoverKinds=['Collected','Returned'];
 const serviceGroups=[
@@ -128,7 +128,7 @@ function firmwarePanel(compact=false){
     el('div',{class:'firmware-releases'},rows),el('div',{class:'firmware-footer'},el('small',{class:'muted'},'Cloud checked '+checkedAt+' · '+(firmwareFeed.source||'IPSW.me')),el('div',{class:'actions'},firmwareUnseen.length?btn('Mark as seen',markFirmwareSeen,'ghost'):null,compact?btn('View update details',()=>navigate('Update resources'),'ghost'):btn('Check now',refreshFirmwareFeed,'ghost'))));
 }
 function dashboard(){
-  const active=state.jobs.filter(j=>!['Collected','Ready','Not available'].includes(j.status)).length;
+  const active=state.jobs.filter(j=>!['Collected','Ready','Not available','Cancelled'].includes(j.status)).length;
   const ready=state.jobs.filter(j=>j.status==='Ready').length;
   const paid=state.invoices.filter(i=>i.paid);
   const month=today().slice(0,7),revenue=paid.filter(i=>i.paidDate?.startsWith(month)&&i.currency===state.settings.currency).reduce((a,i)=>a+total(i.lines),0);
@@ -526,10 +526,19 @@ function outcomeDetail(j,o){
     o.status==='Completed'&&!o.handoverStatus?btn('WhatsApp pickup reminder',()=>openPickupWhatsApp(j,o),'ghost'):null,
     btn('Staff controls',()=>issueOutcome(j),'ghost')),el('p',{class:'muted outcome-share-hint'},'On phones that support file sharing, the receipt PNG and full message open together in the share sheet. On PCs, the complete message is prepared and the PNG downloads for attachment.')));
 }
+function deleteJob(j){
+  const invoiceCount=state.invoices.filter(i=>i.jobId===j.id).length,receiptCount=j.outcomes?.length||0;
+  const detail=[invoiceCount?`${invoiceCount} linked invoice${invoiceCount===1?'':'s'}`:null,receiptCount?`${receiptCount} outcome receipt${receiptCount===1?'':'s'}`:null].filter(Boolean).join(' and ');
+  if(!confirm(`Delete the saved job for ${j.customer} · ${j.model}?${detail?` This also deletes ${detail}.`:''} This cannot be undone.`))return;
+  const previousJobs=state.jobs,previousInvoices=state.invoices;
+  state.jobs=state.jobs.filter(x=>x.id!==j.id);state.invoices=state.invoices.filter(i=>i.jobId!==j.id);
+  if(!save()){state.jobs=previousJobs;state.invoices=previousInvoices;toast('Could not delete the job. Browser storage may be unavailable.');return}
+  render();toast('Job and linked records deleted');
+}
 function jobTable(jobs){return table(['Device','Customer','Status','Received',''],jobs.map(j=>[
   j.model,j.customer,badge(j.status),j.date,el('div',{class:'row-actions'},btn('Intake receipt',()=>receiptDetail(j),'ghost'),
     btn('Issue outcome',()=>issueOutcome(j),'subtle'),j.outcomes?.length?btn('Latest outcome',()=>outcomeDetail(j,j.outcomes[j.outcomes.length-1]),'ghost'):null,
-    btn('Edit',()=>jobForm(j),'ghost'),btn('Invoice',()=>invoiceForm(j),'ghost'))
+    btn('Edit',()=>jobForm(j),'ghost'),btn('Invoice',()=>invoiceForm(j),'ghost'),btn('Delete',()=>deleteJob(j),'danger'))
 ]));}
 function jobsView(){
   const q=el('input',{type:'search',placeholder:'Search jobs or customers'}),s=el('select',{},el('option',{value:''},'All statuses'),statuses.map(x=>el('option',{value:x},x))),list=el('div');
