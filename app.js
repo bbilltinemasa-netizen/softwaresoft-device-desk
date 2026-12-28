@@ -99,8 +99,7 @@ async function refreshFirmwareFeed(){
     if(!releases.length)throw Error('No iOS or iPadOS releases were found in the feed.');
     firmwareFeed={...data,releases};firmwareError='';
     const seen=firmwareSeen(),hasBaseline=Object.keys(seen).length>0;
-    firmwareUnseen=hasBaseline?releases.filter(r=>seen[r.platform]&&seen[r.platform]!==firmwareReleaseKey(r)):[];
-    if(!hasBaseline){const baseline={};for(const r of releases)baseline[r.platform]=firmwareReleaseKey(r);try{localStorage.setItem(firmwareSeenKey,JSON.stringify(baseline))}catch{}}
+    firmwareUnseen=hasBaseline?releases.filter(r=>seen[r.platform]&&seen[r.platform]!==firmwareReleaseKey(r)):releases;
     if(firmwareUnseen.length){const key=firmwareUnseen.map(firmwareReleaseKey).join('~');if(key!==firmwareToastKey){firmwareToastKey=key;toast('New Apple firmware update: '+firmwareUnseen.map(r=>r.platform+' '+r.version).join(', '))}}
   }catch(error){firmwareError=error?.message||'Could not check the Apple firmware feed.'}
   if(!$('modal').open&&(current==='Dashboard'||current==='Update resources'))render();
