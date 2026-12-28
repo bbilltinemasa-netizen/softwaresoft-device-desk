@@ -304,17 +304,19 @@ function issueOutcome(j){
   const status=el('select',{'aria-label':'Service outcome'},outcomes.map(v=>el('option',{value:v},v)));
   status.value=previous?.status||'Completed';
   const note=el('textarea',{placeholder:'Message the client can see','aria-label':'Client message'});note.value='';
+  const pickupAt=el('input',{type:'datetime-local','aria-label':'Expected client pickup time'});pickupAt.value=previous?.expectedPickupAt||'';
   const design=el('select',{'aria-label':'Receipt design'},promoDesigns.map(x=>el('option',{value:x.id},x.name)));design.value=previous?.design||'emerald-signature';
   const generateDesign=()=>{design.value=randomPromoDesign(design.value).id;toast('Fresh receipt look generated')};
   const proof=photoPicker('','Completion photo'),error=el('p',{class:'muted',role:'alert'});
   const proofArea=el('div',{},proof.node),noteLabel=el('span',{},'Client message (optional)');
-  function refresh(){proofArea.hidden=status.value!=='Completed';noteLabel.textContent=status.value==='Not available'?'Reason for client (required)':'Client message (optional)';error.textContent=''}
+  const pickupArea=el('div',{class:'field'},el('label',{},'Expected client pickup time (optional)',pickupAt));
+  function refresh(){proofArea.hidden=status.value!=='Completed';pickupArea.hidden=status.value!=='Completed';noteLabel.textContent=status.value==='Not available'?'Reason for client (required)':'Client message (optional)';error.textContent=''}
   status.onchange=refresh;refresh();
   const f=el('form',{},el('p',{class:'notice'},'Staff workspace · '+j.customer+' · '+j.model),
     el('div',{class:'field'},el('label',{},'Service outcome',status)),
     el('div',{class:'field'},el('label',{},'Client receipt style',design),btn('✦ Generate receipt look',generateDesign,'generate-button')),
-    el('div',{class:'field'},el('label',{},noteLabel,note)),proofArea,error,
-    el('p',{class:'muted'},'Issuing creates a client receipt you can print or share on WhatsApp.'),
+    el('div',{class:'field'},el('label',{},noteLabel,note)),pickupArea,proofArea,error,
+    el('p',{class:'muted'},'Add an expected pickup time to get a reminder one hour beforehand and a follow-up prompt if the client has not collected the device.'),
     el('div',{class:'form-actions'},btn('Cancel',closeModal,'ghost'),el('button',{type:'submit'},'Issue client receipt')));
   f.onsubmit=e=>{
     e.preventDefault();if(!outcomes.includes(status.value))return;
@@ -323,11 +325,11 @@ function issueOutcome(j){
     const history=j.outcomes||[],entry={number:(j.receiptNumber||'REC-'+j.id.slice(0,8))+'-O'+(history.length+1),
       status:status.value,message:note.value.trim(),date:today(),currency:j.receiptCurrency||state.settings.currency,
       customer:j.customer,model:j.model,service:j.issue,amount:j.labor,deposit:j.deposit||0,business:state.settings.business,
-      photo:status.value==='Completed'?proof.value:'',design:design.value};
+      photo:status.value==='Completed'?proof.value:'',design:design.value,expectedPickupAt:status.value==='Completed'?pickupAt.value:''};
     const oldStatus=j.status,oldHistory=j.outcomes;
     j.outcomes=[...history,entry];j.status=entry.status==='Completed'?'Ready':entry.status==='Pending'?'Pending':'Not available';
     if(!save()){j.status=oldStatus;j.outcomes=oldHistory;toast('Could not save the receipt. Browser storage may be full.');return}
-    render();outcomeDetail(j,entry);toast('Client receipt issued');
+    render();outcomeDetail(j,entry);checkPickupReminders();toast('Client receipt issued');
   };
   openModal('Issue service outcome',f);
 }
@@ -338,6 +340,40 @@ function recordHandover(j,o){
   o.handoverStatus=handoverStatus;o.handoverDate=today();j.status='Collected';
   if(!save()){Object.assign(o,{handoverStatus:previous.handoverStatus,handoverDate:previous.handoverDate});j.status=previous.jobStatus;toast('Could not save the device handover.');return}
   render();outcomeDetail(j,o);toast(handoverStatus==='Collected'?'Device collection recorded':'Device return recorded');
+}
+function pickupWhatsAppUrl(j,o){
+  const number=whatsappDigits(j.contact);if(!number)return '';
+  const message='Hello '+(o.customer||j.customer||'')+', your '+(o.model||j.model||'phone')+' is ready at '+(o.business||state.settings.business)+'. Please message us when you can collect it. Receipt '+(o.number||'')+'.';
+  return 'https://wa.me/'+number+'?text='+encodeURIComponent(message);
+}
+function openPickupWhatsApp(j,o){
+  const url=pickupWhatsAppUrl(j,o);if(!url){toast('Add the client WhatsApp number, including country code, to this job first.');return}
+  window.open(url,'_blank','noopener,noreferrer');
+}
+function pickupReminderEntries(){return state.jobs.flatMap(j=>(j.outcomes||[]).filter(o=>o.status==='Completed'&&o.expectedPickupAt&&!o.handoverStatus).map(o=>({j,o}))) }
+function notifyPickupReminder(j,o,overdue=false){
+  const title=overdue?'Phone is still awaiting collection':'Client pickup in about one hour';
+  const body=(o.customer||j.customer||'Client')+' · '+(o.model||j.model||'Device')+(overdue?' is still at the desk. Tap to prepare a WhatsApp follow-up.':'. Expected pickup: '+new Date(o.expectedPickupAt).toLocaleString());
+  if(state.settings.pickupNotifications&&'Notification'in window&&Notification.permission==='granted'){
+    const n=new Notification(title,{body,tag:'pickup-'+o.number,requireInteraction:true});
+    if(overdue)n.onclick=()=>{window.focus();openPickupWhatsApp(j,o);n.close()};
+  }else toast(title+': '+body);
+}
+function checkPickupReminders(){
+  const now=Date.now();let changed=false;
+  for(const {j,o} of pickupReminderEntries()){
+    const due=Date.parse(o.expectedPickupAt);if(!Number.isFinite(due))continue;
+    if(now>=due){
+      if(!o.followupNotifiedAt){o.followupNotifiedAt=new Date(now).toISOString();o.reminderNotifiedAt=o.reminderNotifiedAt||o.followupNotifiedAt;notifyPickupReminder(j,o,true);changed=true}
+    }else if(now>=due-60*60*1000&&!o.reminderNotifiedAt){
+      o.reminderNotifiedAt=new Date(now).toISOString();notifyPickupReminder(j,o,false);changed=true;
+    }
+  }
+  if(changed)save();
+}
+async function enablePickupNotifications(){
+  if(!('Notification'in window)){toast('This browser does not support desktop notifications. Keep Device Desk open for in-app reminders.');return}
+  try{const permission=await Notification.requestPermission();state.settings.pickupNotifications=permission==='granted';save();render();toast(permission==='granted'?'Pickup notifications enabled':'Notification permission was not granted');checkPickupReminders()}catch{toast('Could not request notification permission in this browser.');}
 }
 function collectionLogView(){
   const handovers=state.jobs.flatMap(j=>(j.outcomes||[]).filter(o=>o.handoverStatus).map(o=>({j,o}))).sort((a,b)=>(b.o.handoverDate||'').localeCompare(a.o.handoverDate||''));
@@ -352,6 +388,7 @@ function outcomeText(j,o){
   const lines=[o.business||state.settings.business,'Service outcome receipt '+o.number,'Date: '+o.date,'Client: '+(o.customer||j.customer),
     'Device: '+(o.model||j.model),'Service: '+(o.service??j.issue??''),'Outcome: '+o.status];
   if(o.message)lines.push('Message: '+o.message);
+  if(o.expectedPickupAt)lines.push('Expected pickup: '+new Date(o.expectedPickupAt).toLocaleString());
   if(o.handoverStatus)lines.push('Device handover: '+(o.handoverStatus==='Collected'?'Collected by client':'Returned to client')+(o.handoverDate?' on '+o.handoverDate:''));
   const amount=o.amount??j.labor,deposit=o.deposit??j.deposit??0;
   lines.push('Agreed amount: '+invoiceMoney(amount,o.currency),'Deposit: '+invoiceMoney(deposit,o.currency));
@@ -382,7 +419,7 @@ function outcomeReceiptPng(j,o){
   const details=[
     ['Client',o.customer||j.customer||'—'],['Date issued',o.date||today()],
     ['Device',o.model||j.model||'—'],['Service',o.service??j.issue??'—'],
-    ['Receipt number',o.number||'—'],['Device handover',o.handoverStatus?(o.handoverStatus==='Collected'?'Collected by client':'Returned to client'):'Not recorded']
+    ['Receipt number',o.number||'—'],['Expected pickup',o.expectedPickupAt?new Date(o.expectedPickupAt).toLocaleString():'Not set'],['Device handover',o.handoverStatus?(o.handoverStatus==='Collected'?'Collected by client':'Returned to client'):'Not recorded']
   ];
   const note=String(o.message||'');
   const noteLines=[];
@@ -461,7 +498,7 @@ function outcomeDetail(j,o){
     el('header',{class:'outcome-brand'},el('div',{class:'outcome-mark'},'softwaresoft'),el('div',{},el('strong',{},'INCORPORATED  |  SYSTEMS'),el('small',{},'DEVICE DESK · SERVICE OUTCOME'))),
       el('div',{class:'outcome-status-band'},o.status==='Not available'?'DECLINED':String(o.status||'PENDING').toUpperCase()),
       el('div',{class:'outcome-content'},el('div',{class:'outcome-title'},el('div',{},el('h2',{},'Client outcome receipt'),el('p',{},'Service and payment details'))),
-        el('div',{class:'outcome-details'},el('div',{},el('small',{},'CLIENT'),el('strong',{},o.customer||j.customer)),el('div',{},el('small',{},'DATE ISSUED'),el('strong',{},o.date||today())),el('div',{},el('small',{},'DEVICE'),el('strong',{},o.model||j.model)),el('div',{},el('small',{},'SERVICE'),el('strong',{},o.service??j.issue??'—')),el('div',{},el('small',{},'RECEIPT NUMBER'),el('strong',{},o.number||'—')),el('div',{},el('small',{},'DEVICE HANDOVER'),el('strong',{},o.handoverStatus?(o.handoverStatus==='Collected'?'Collected by client · '+(o.handoverDate||'date not recorded'):'Returned to client · '+(o.handoverDate||'date not recorded')):'Awaiting handover record'))),
+        el('div',{class:'outcome-details'},el('div',{},el('small',{},'CLIENT'),el('strong',{},o.customer||j.customer)),el('div',{},el('small',{},'DATE ISSUED'),el('strong',{},o.date||today())),el('div',{},el('small',{},'DEVICE'),el('strong',{},o.model||j.model)),el('div',{},el('small',{},'SERVICE'),el('strong',{},o.service??j.issue??'—')),el('div',{},el('small',{},'RECEIPT NUMBER'),el('strong',{},o.number||'—')),el('div',{},el('small',{},'EXPECTED PICKUP'),el('strong',{},o.expectedPickupAt?new Date(o.expectedPickupAt).toLocaleString():'Not set')),el('div',{},el('small',{},'DEVICE HANDOVER'),el('strong',{},o.handoverStatus?(o.handoverStatus==='Collected'?'Collected by client · '+(o.handoverDate||'date not recorded'):'Returned to client · '+(o.handoverDate||'date not recorded')):'Awaiting handover record'))),
       o.message?el('div',{class:'outcome-note'},el('strong',{},o.status==='Not available'?'Reason':'Message'),el('p',{},o.message)):null,
       el('div',{class:'outcome-payment'},el('strong',{},'Payment summary'),el('div',{},el('span',{},'Agreed amount'),el('strong',{},invoiceMoney(amount,currency))),el('div',{},el('span',{},'Deposit received'),el('strong',{},invoiceMoney(deposit,currency))),el('div',{class:'outcome-balance'},el('span',{},'Balance due'),el('strong',{},invoiceMoney(Math.max(0,amount-deposit),currency)))),
         o.status==='Completed'?el('div',{class:'outcome-rating'},el('strong',{},o.ratingPercent!=null?'Client rating · '+o.ratingPercent+'%':'Rate your service'),o.ratingNote?el('p',{},o.ratingNote):null,ratingLink?el('a',{href:ratingLink,target:'_blank',rel:'noopener'},'Open client rating page'):el('p',{class:'muted'},'Set the business WhatsApp number in Settings to enable the client rating link.')):null,
@@ -471,6 +508,7 @@ function outcomeDetail(j,o){
     btn('Share receipt + message',()=>shareOutcome(j,o)),btn('✦ Generate receipt look',()=>{o.design=randomPromoDesign(o.design||design.id).id;if(save()){render();outcomeDetail(j,o);toast('Fresh receipt design generated')}},'generate-button'),o.status==='Completed'?btn(o.ratingPercent!=null?'Update client rating':'Record client rating',()=>recordOutcomeRating(j,o),'ghost'):null,btn('Download receipt image',async()=>{try{downloadOutcomeImage(await outcomeReceiptPng(j,o),o)}catch{toast('Could not create the receipt image.')}},'ghost'),btn('Print / PDF',()=>window.print(),'ghost'),
     o.photo?btn('Share / save photo',()=>sharePhoto(o.photo,'completed-'+o.number),'ghost'):null,
     ['Completed','Not available'].includes(o.status)?btn(o.handoverStatus?'Update device handover':(o.status==='Completed'?'Record client collection':'Record device return'),()=>recordHandover(j,o),'subtle'):null,
+    o.status==='Completed'&&!o.handoverStatus?btn('WhatsApp pickup reminder',()=>openPickupWhatsApp(j,o),'ghost'):null,
     btn('Staff controls',()=>issueOutcome(j),'ghost')),el('p',{class:'muted outcome-share-hint'},'On phones that support file sharing, the receipt PNG and full message open together in the share sheet. On PCs, the complete message is prepared and the PNG downloads for attachment.')));
 }
 function jobTable(jobs){return table(['Device','Customer','Status','Received',''],jobs.map(j=>[
@@ -769,8 +807,9 @@ function settingsView(){
     field('Appearance','theme',state.settings.theme||'dark','select',{options:[{value:'dark',label:'Classic dark'},{value:'light',label:'Light'}]})),
     el('p',{class:'muted'},'Completed receipts include a client rating link when this WhatsApp number is set. Ratings return by WhatsApp; staff can then record the percentage on the receipt.'),el('div',{class:'form-actions'},el('button',{type:'submit'},'Save settings')));
   settingsForm.onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(settingsForm));if(d.businessWhatsApp&&!whatsappDigits(d.businessWhatsApp)){toast('Enter a valid business WhatsApp number with country code');return}state.settings={...state.settings,business:d.business,businessWhatsApp:d.businessWhatsApp||'',currency:d.currency,theme:d.theme};applyTheme();if(save())toast('Settings saved');render()};
+  const pickupSettings=el('div',{},el('p',{class:'lead'},'Set an expected pickup time on a completed service receipt. Device Desk reminds you one hour before, then flags it as uncollected and prepares a WhatsApp follow-up.'),el('p',{class:'muted'},'Browser notifications work while Device Desk is open. If a reminder is missed or notifications are off, the desk shows it when opened again. WhatsApp follow-ups open with a message ready; they are not sent automatically.'),el('p',{class:'muted'},'Uncollected completed phones: '+pickupReminderEntries().length),btn(state.settings.pickupNotifications&&'Notification'in window&&Notification.permission==='granted'?'Browser notifications enabled':'Enable browser notifications',enablePickupNotifications,state.settings.pickupNotifications?'subtle':'ghost'));
   return el('div',{class:'settings-grid'},heading('Settings','Manage your workspace and backups.'),
-    panel('Business details',settingsForm),panel('Backup and restore',el('div',{},el('p',{class:'lead'},'Backups contain customer and business records. Keep them in a private location. Restoring replaces this browser’s workspace.'),
+    panel('Business details',settingsForm),panel('Pickup reminders',pickupSettings),panel('Backup and restore',el('div',{},el('p',{class:'lead'},'Backups contain customer and business records. Keep them in a private location. Restoring replaces this browser’s workspace.'),
       el('div',{class:'form-actions'},btn('Export backup',downloadBackup,'ghost'),btn('Restore backup',()=>$('restoreInput').click())))));
 }
 $('restoreInput').onchange=async e=>{
@@ -793,3 +832,4 @@ document.addEventListener('keydown',e=>{if(e.key==='/'&&!$('modal').open&&!['INP
 render();
 refreshFirmwareFeed();
 setInterval(refreshFirmwareFeed,15*60*1000);
+checkPickupReminders();setInterval(checkPickupReminders,30*1000);

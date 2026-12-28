@@ -21,6 +21,8 @@ open **index.html** in a modern browser. No installation is required.
 - Search 20,810 phone catalog entries by model, code or chipset.
 - Register devices with an ownership declaration, client signature, agreed amount and deposit.
 - View and print service receipts, track status and create invoices for manual WhatsApp sharing.
+- Record completed device collections and declined-service returns in the Collection log with their handover dates.
+- Set an expected pickup time on a completed outcome for a one-hour browser reminder and an overdue WhatsApp follow-up prompt. Reminder notifications require browser permission; scheduled checks run while Device Desk is open, and WhatsApp opens a prepared message for staff to send.
 - Create branded service promo cards for WhatsApp Status: choose from 10 original curated design presets, generate another look, search phone models and 18 brand photo libraries, use licensed Wikimedia Commons photos or upload one, and keep a generated device illustration when no photo matches. Save or share the PNG.
 - Share intake and completed receipt PNGs with their full receipt text. On mobile the share sheet can send the image and caption together; on desktop the PNG downloads and WhatsApp opens with the receipt text prepared.
 - Add a client rating link to completed service messages by setting the business WhatsApp number. The client selects 20–100% and sends the rating back through WhatsApp. Staff records that reply against the completed receipt in Device Desk.
@@ -39,7 +41,7 @@ the folder, changing browsers or clearing browser data. To move records to
 another PC, copy the app folder and restore the backup in Settings.
 Backups contain customer information. Store them privately.
 
-This edition has no accounts, shared database or automatic synchronization. Client ratings return to the business WhatsApp chat; staff records the received percentage on the relevant receipt.
+This edition has no accounts, shared database or automatic synchronization. Client ratings return to the business WhatsApp chat; staff records the received percentage on the relevant receipt. Pickup reminder data is saved in the current browser; no notification can be delivered while that app is closed, but overdue reminders are checked when it opens again.
 It is not suitable for simultaneous staff access to one shared register.
 The app does not control connected phones or install firmware.
 Apple update links open official resources.

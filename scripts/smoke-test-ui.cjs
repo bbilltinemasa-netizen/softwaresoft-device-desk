@@ -103,5 +103,8 @@ button(ids.get('nav'),'Collection log').click();
 assert.match(ids.get('main').textContent,/Completed and collected/,'collection log separates completed device handovers');
 assert.match(ids.get('main').textContent,/Declined and returned/,'collection log separates declined service returns');
 assert.match(fs.readFileSync('app.js','utf8'),/Record client collection|Record device return/,'outcome receipt exposes client collection and device return actions');
+button(ids.get('nav'),'Settings').click();
+assert.match(ids.get('main').textContent,/Pickup reminders/,'Settings includes pickup reminder controls');
+assert.ok(button(ids.get('main'),'Enable browser notifications'),'staff can enable browser pickup alerts');
 console.log('PASS promo open, save, edit, cancel; 10 generated design presets; model + brand image search; business WhatsApp rating link; light setting and persistence');
 })().catch(error=>{console.error(error);process.exitCode=1});

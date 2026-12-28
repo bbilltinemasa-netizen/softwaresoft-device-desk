@@ -19,7 +19,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Device Desk">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="style.css?v=20261228-31">
+  <link rel="stylesheet" href="style.css?v=20261228-32">
   <script>
     (()=>{const root=document.documentElement;const fit=()=>{const width=Math.max(1,window.innerWidth||root.clientWidth||360),height=Math.round(window.visualViewport?.height||window.innerHeight||640);root.dataset.screen=width<600?'phone':width<980?'tablet':'desktop';root.style.setProperty('--app-vw',width+'px');root.style.setProperty('--app-vh',height+'px')};fit();window.addEventListener('resize',fit,{passive:true});window.visualViewport?.addEventListener('resize',fit,{passive:true});window.addEventListener('orientationchange',()=>setTimeout(fit,120),{passive:true})})();
   </script>
@@ -46,7 +46,7 @@
   <input id="restoreInput" type="file" accept=".json,application/json" hidden>
   <noscript><section style="max-width:900px;margin:24px auto;padding:20px;font:16px/1.5 Segoe UI,Arial,sans-serif;color:#edf2ee;background:#222c2e;border:1px solid #354446;border-radius:12px"><h1>softwaresoft Device Desk</h1><p>Phone catalog and repair workspace for registering devices, issuing service receipts, recording outcomes and preparing invoices.</p><p>This app needs JavaScript enabled to open the interactive desk.</p></section></noscript>
   <script src="catalog.js"></script>
-  <script src="app.js?v=20261228-31"></script>
+  <script src="app.js?v=20261228-32"></script>
   <script>requestAnimationFrame(()=>setTimeout(()=>{const splash=document.getElementById('appSplash');if(!splash)return;splash.classList.add('splash-exit');setTimeout(()=>splash.remove(),360)},760));</script>
   <script>if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(()=>{}));</script>
 </body>
