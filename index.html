@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
   <meta name="theme-color" content="#202a29">
   <title>softwaresoft Incorporated | Systems — Device Desk</title>
   <meta name="description" content="softwaresoft Device Desk helps phone repair teams search device models, register jobs, issue receipts, share invoices and track service outcomes.">
@@ -13,14 +13,24 @@
   <meta property="og:description" content="Search phone models and manage repair intake, receipts, service outcomes and invoices.">
   <meta property="og:url" content="https://bbilltinemasa-netizen.github.io/softwaresoft-device-desk/">
   <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="brand-mark.svg">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Device Desk">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="style.css?v=20261228-27">
+  <link rel="stylesheet" href="style.css?v=20261228-28">
+  <script>
+    (()=>{const root=document.documentElement;const fit=()=>{const width=Math.max(320,window.innerWidth||root.clientWidth||360),height=Math.round(window.visualViewport?.height||window.innerHeight||640);root.dataset.screen=width<600?'phone':width<980?'tablet':'desktop';root.style.setProperty('--app-vw',width+'px');root.style.setProperty('--app-vh',height+'px')};fit();window.addEventListener('resize',fit,{passive:true});window.visualViewport?.addEventListener('resize',fit,{passive:true});window.addEventListener('orientationchange',()=>setTimeout(fit,120),{passive:true})})();
+  </script>
 </head>
 <body>
+  <div class="app-splash" id="appSplash" role="status" aria-live="polite" aria-label="Opening softwaresoft Device Desk">
+    <img class="splash-mark" src="brand-mark.svg" alt="softwaresoft S logo">
+    <strong>softwaresoft</strong><span>INCORPORATED | SYSTEMS</span>
+    <div class="splash-phone" aria-hidden="true"><i></i><b></b><em></em><small></small></div>
+    <p>Preparing your workspace…</p>
+  </div>
   <aside class="sidebar">
     <div class="identity"><div class="mark" aria-label="softwaresoft logo">S</div><div><strong>softwaresoft</strong><small>INCORPORATED | SYSTEMS</small></div></div>
     <div class="product">Device Desk <span>WORKSPACE</span></div>
@@ -36,7 +46,8 @@
   <input id="restoreInput" type="file" accept=".json,application/json" hidden>
   <noscript><section style="max-width:900px;margin:24px auto;padding:20px;font:16px/1.5 Segoe UI,Arial,sans-serif;color:#edf2ee;background:#222c2e;border:1px solid #354446;border-radius:12px"><h1>softwaresoft Device Desk</h1><p>Phone catalog and repair workspace for registering devices, issuing service receipts, recording outcomes and preparing invoices.</p><p>This app needs JavaScript enabled to open the interactive desk.</p></section></noscript>
   <script src="catalog.js"></script>
-  <script src="app.js?v=20261228-27"></script>
+  <script src="app.js?v=20261228-28"></script>
+  <script>requestAnimationFrame(()=>setTimeout(()=>{const splash=document.getElementById('appSplash');if(!splash)return;splash.classList.add('splash-exit');setTimeout(()=>splash.remove(),360)},760));</script>
   <script>if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(()=>{}));</script>
 </body>
 </html>

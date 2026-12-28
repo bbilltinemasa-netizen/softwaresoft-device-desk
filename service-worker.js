@@ -1,9 +1,9 @@
 'use strict';
-const CACHE_NAME='softwaresoft-device-desk-v27';
+const CACHE_NAME='softwaresoft-device-desk-v28';
 const APP_SHELL=[
   './','./index.html','./download.html','./manifest.webmanifest',
-  './style.css?v=20261228-27','./catalog.js','./app.js?v=20261228-27',
-  './icon-192.png','./icon-512.png'
+  './style.css?v=20261228-28','./catalog.js','./app.js?v=20261228-28',
+  './icon-192.png','./icon-512.png','./brand-mark.svg'
 ];
 self.addEventListener('install',event=>{
   event.waitUntil(caches.open(CACHE_NAME).then(cache=>cache.addAll(APP_SHELL)).then(()=>self.skipWaiting()));
