@@ -16,6 +16,8 @@ class FakeNode{
   set textContent(value){this.children=[];this._text=String(value)}
   set innerHTML(value){this._text=String(value).replace(/<[^>]*>/g,'')}
   get firstElementChild(){return this.children.find(x=>x instanceof FakeNode)||null}
+  getContext(){return {clearRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},fillRect(){},roundRect(){},fill(){},measureText(){return {width:20}},drawImage(){},save(){},restore(){},clip(){}}}
+  querySelector(selector){const wanted=String(selector).toUpperCase();const walk=node=>{if(node.tagName===wanted)return node;for(const child of node.children||[]){const found=walk(child);if(found)return found}return null};return walk(this)}
   click(){this.listeners.click?.({target:this,preventDefault(){}});this.onclick?.({target:this,preventDefault(){}})}
   showModal(){this.open=true}
   close(){this.open=false}
@@ -111,5 +113,64 @@ for(const name of ['FRP service','MDM service','iCloud bypass service','iCloud c
 button(ids.get('main'),'Start this service').click();
 const serviceType=all(ids.get('modalBody')).find(n=>n.tagName==='SELECT'&&n.name==='serviceType');
 assert.ok(serviceType,'upgraded job form includes a service type');assert.equal(serviceType.value,'FRP service','starting a service preselects its category in the job form');
-console.log('PASS promo CRUD and 10 design presets; model + brand image search; client rating links; light mode; pickup reminders; service categories and preselected job form');
+ids.get('closeModal').click();
+vm.runInContext("globalThis.__testJob={id:'test-job-1',customer:'Test Client',contact:'+237 674 286 312',model:'Pixel 8',serviceType:'FRP service',issue:'Client-authorized account recovery',status:'Received',date:'2026-12-28',labor:5000,deposit:1000,notes:'',signature:[[[0.1,0.1],[0.2,0.2]]],authorization:'Client authorization recorded',signedAt:'2026-12-28',receiptCurrency:'XAF'};state.jobs.push(globalThis.__testJob)",context);
+const testJob=context.__testJob;
+context.receiptDetail(testJob);
+assert.match(ids.get('modalBody').textContent,/FRP service — Client-authorized account recovery/,'client intake receipt shows the chosen service and details');
+const intakeText=context.receiptWhatsAppText(testJob);assert.match(intakeText,/FRP service/);assert.match(intakeText,/Agreed amount:.*5,000/,'intake WhatsApp text includes the service price');
+context.receiptImageBlob=async()=>new Blob(['test receipt image'],{type:'image/png'});context.File=class extends Blob{constructor(parts,name,opts){super(parts,opts);this.name=name}};
+let openedChatUrl='';context.window.open=url=>{openedChatUrl=String(url);return null};
+await context.sendReceiptImage(testJob,'237674286312');
+assert.match(openedChatUrl,/wa\.me\/237674286312\?text=/,'intake share opens the client WhatsApp chat');
+assert.match(decodeURIComponent(openedChatUrl),/FRP service.*Agreed amount/s,'intake share prepares full non-empty receipt details');
+let mobileShare=null;context.navigator.canShare=()=>true;context.navigator.share=async payload=>{mobileShare=payload};
+await context.sendReceiptImage(testJob,'237674286312');
+assert.ok(mobileShare?.files?.[0]?.type==='image/png','phone intake share attaches the branded receipt image');assert.match(mobileShare.text,/Service receipt.*FRP service.*Agreed amount/s,'phone intake share includes full receipt text with its image');
+context.resizePhoto=async()=> 'data:image/jpeg;base64,/9j/2Q==';
+context.issueOutcome(testJob);
+const outcomeForm=all(ids.get('modalBody')).find(n=>n.tagName==='FORM');
+const completionPhoto=all(outcomeForm).find(n=>n.type==='file');
+await completionPhoto.onchange({target:{files:[{type:'image/jpeg',size:128}],value:''}});
+const pickupField=all(outcomeForm).find(n=>n.tagName==='INPUT'&&n.type==='datetime-local');pickupField.value=new Date(Date.now()+2*60*60*1000).toISOString().slice(0,16);
+outcomeForm.onsubmit({preventDefault(){}});
+const completedOutcome=testJob.outcomes.at(-1);
+assert.equal(completedOutcome.status,'Completed','completed client outcome is saved');assert.equal(completedOutcome.service,'FRP service — Client-authorized account recovery');assert.ok(completedOutcome.expectedPickupAt,'completed receipt stores the expected pickup time');
+assert.match(context.outcomeText(testJob,completedOutcome),/Rate your completed service/,'completed WhatsApp receipt includes client rating prompt');
+context.outcomeReceiptPng=async()=>new Blob(['test outcome image'],{type:'image/png'});
+let blankChat={location:{}};context.navigator.canShare=()=>false;context.window.open=url=>{if(url==='about:blank')return blankChat;return null};
+await context.shareOutcome(testJob,completedOutcome);
+assert.match(blankChat.location.href,/wa\.me\/237674286312\?text=/,'outcome share opens the client chat');
+assert.match(decodeURIComponent(blankChat.location.href),/Service outcome receipt.*FRP service.*Rate your completed service/s,'outcome WhatsApp text has receipt details and rating prompt');
+context.navigator.canShare=()=>true;
+await context.shareOutcome(testJob,completedOutcome);
+assert.ok(mobileShare?.files?.[0]?.type==='image/png','phone outcome share attaches the branded outcome image');assert.match(mobileShare.text,/Service outcome receipt.*Rate your completed service/s,'phone outcome share includes receipt and rating text');
+context.recordOutcomeRating(testJob,completedOutcome);
+const ratingForm=all(ids.get('modalBody')).find(n=>n.tagName==='FORM');all(ratingForm).find(n=>n.type==='number').value='80';ratingForm.onsubmit({preventDefault(){}});
+assert.equal(completedOutcome.ratingPercent,80,'client rating is saved against the completed service receipt');
+context.invoiceForm(testJob);
+const invoiceForm=all(ids.get('modalBody')).find(n=>n.tagName==='FORM');invoiceForm.onsubmit({preventDefault(){}});
+const savedInvoice=JSON.parse(storage.get('softwaresoft.deviceDesk.v1')).invoices.find(i=>i.jobId===testJob.id);
+assert.match(savedInvoice.lines[0].description,/FRP service.*Client-authorized account recovery/,'invoice preserves the chosen service type and details');
+context.recordHandover(testJob,completedOutcome);
+assert.equal(completedOutcome.handoverStatus,'Collected','completed device collection is recorded');
+assert.equal(testJob.status,'Collected','job status updates after device collection');
+const declinedOutcome={number:'REC-TEST-1-O2',status:'Not available',date:'2026-12-28',customer:'Test Client',model:'Pixel 8',service:'Network unlock service — Network not eligible',message:'Carrier eligibility was not met.'};testJob.outcomes.push(declinedOutcome);context.recordHandover(testJob,declinedOutcome);
+assert.equal(declinedOutcome.handoverStatus,'Returned','declined service records the device return');
+class TestNotification{static permission='granted';static sent=[];constructor(title,options){this.title=title;this.options=options;TestNotification.sent.push(this)}close(){}}
+context.Notification=TestNotification;context.window.Notification=TestNotification;context.window.focus=()=>{};
+vm.runInContext('state.settings.pickupNotifications=true',context);
+const reminderJob={id:'test-job-2',customer:'Reminder Client',contact:'+237 670 000 001',model:'Galaxy A54',serviceType:'File transfer service',issue:'Move photos',status:'Ready',date:'2026-12-28',labor:2000,deposit:0,outcomes:[{number:'REC-TEST-2-O1',status:'Completed',date:'2026-12-28',expectedPickupAt:new Date(Date.now()+30*60*1000).toISOString()}]};
+context.__reminderJob=reminderJob;vm.runInContext('state.jobs.push(globalThis.__reminderJob)',context);context.checkPickupReminders();
+assert.match(TestNotification.sent.at(-1).title,/pickup in about one hour/i,'browser notification fires inside the one-hour pickup window');
+const overdueJob={id:'test-job-3',customer:'Overdue Client',contact:'+237 670 000 002',model:'iPhone 13',serviceType:'Network unlock service',issue:'Network request',status:'Ready',date:'2026-12-28',labor:3000,deposit:0,outcomes:[{number:'REC-TEST-3-O1',status:'Completed',date:'2026-12-28',expectedPickupAt:new Date(Date.now()-60*1000).toISOString()}]};
+context.__overdueJob=overdueJob;vm.runInContext('state.jobs.push(globalThis.__overdueJob)',context);context.checkPickupReminders();
+const overdueNotice=TestNotification.sent.at(-1);assert.match(overdueNotice.title,/still awaiting collection/i,'overdue uncollected phone triggers a browser notification');
+context.window.open=url=>{openedChatUrl=String(url);return null};overdueNotice.onclick();
+assert.match(openedChatUrl,/wa\.me\/237670000002\?text=/,'overdue notification click opens a prepared WhatsApp follow-up for the client');
+TestNotification.requestPermission=async()=>{TestNotification.permission='granted';return 'granted'};vm.runInContext('state.settings.pickupNotifications=false',context);await context.enablePickupNotifications();
+assert.equal(vm.runInContext('state.settings.pickupNotifications',context),true,'notification permission control enables pickup alerts');
+button(ids.get('nav'),'Collection log').click();
+assert.match(ids.get('main').textContent,/Completed and collected/,'recorded completion is visible in collection log');assert.match(ids.get('main').textContent,/Declined and returned/,'declined service return is visible in collection log');
+console.log('PASS promo CRUD, service selection, signed client receipt content, PC and phone WhatsApp shares, outcome receipt + rating, invoice, collection/return, and pickup notifications');
 })().catch(error=>{console.error(error);process.exitCode=1});

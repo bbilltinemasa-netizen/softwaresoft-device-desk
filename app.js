@@ -340,9 +340,10 @@ function issueOutcome(j){
       status:status.value,message:note.value.trim(),date:today(),currency:j.receiptCurrency||state.settings.currency,
       customer:j.customer,model:j.model,service:jobServiceLabel(j),amount:j.labor,deposit:j.deposit||0,business:state.settings.business,
       photo:status.value==='Completed'?proof.value:'',design:design.value,expectedPickupAt:status.value==='Completed'?pickupAt.value:''};
-    const oldStatus=j.status,oldHistory=j.outcomes;
+    const oldStatus=j.status,oldHistory=j.outcomes,previousEntry=history[history.length-1],previousSuperseded=previousEntry?.superseded;
+    if(previousEntry)previousEntry.superseded=true;
     j.outcomes=[...history,entry];j.status=entry.status==='Completed'?'Ready':entry.status==='Pending'?'Pending':'Not available';
-    if(!save()){j.status=oldStatus;j.outcomes=oldHistory;toast('Could not save the receipt. Browser storage may be full.');return}
+    if(!save()){if(previousEntry)previousEntry.superseded=previousSuperseded;j.status=oldStatus;j.outcomes=oldHistory;toast('Could not save the receipt. Browser storage may be full.');return}
     render();outcomeDetail(j,entry);checkPickupReminders();toast('Client receipt issued');
   };
   openModal('Issue service outcome',f);
@@ -364,7 +365,7 @@ function openPickupWhatsApp(j,o){
   const url=pickupWhatsAppUrl(j,o);if(!url){toast('Add the client WhatsApp number, including country code, to this job first.');return}
   window.open(url,'_blank','noopener,noreferrer');
 }
-function pickupReminderEntries(){return state.jobs.flatMap(j=>(j.outcomes||[]).filter(o=>o.status==='Completed'&&o.expectedPickupAt&&!o.handoverStatus).map(o=>({j,o}))) }
+function pickupReminderEntries(){return state.jobs.flatMap(j=>(j.outcomes||[]).filter(o=>o.status==='Completed'&&o.expectedPickupAt&&!o.handoverStatus&&!o.superseded).map(o=>({j,o}))) }
 function notifyPickupReminder(j,o,overdue=false){
   const title=overdue?'Phone is still awaiting collection':'Client pickup in about one hour';
   const body=(o.customer||j.customer||'Client')+' · '+(o.model||j.model||'Device')+(overdue?' is still at the desk. Tap to prepare a WhatsApp follow-up.':'. Expected pickup: '+new Date(o.expectedPickupAt).toLocaleString());
