@@ -106,5 +106,10 @@ assert.match(fs.readFileSync('app.js','utf8'),/Record client collection|Record d
 button(ids.get('nav'),'Settings').click();
 assert.match(ids.get('main').textContent,/Pickup reminders/,'Settings includes pickup reminder controls');
 assert.ok(button(ids.get('main'),'Enable browser notifications'),'staff can enable browser pickup alerts');
-console.log('PASS promo open, save, edit, cancel; 10 generated design presets; model + brand image search; business WhatsApp rating link; light setting and persistence');
+button(ids.get('nav'),'Services').click();
+for(const name of ['FRP service','MDM service','iCloud bypass service','iCloud creation service','File transfer service','Network unlock service','IMEI check service'])assert.ok(ids.get('main').textContent.includes(name),'service workspace includes '+name);
+button(ids.get('main'),'Start this service').click();
+const serviceType=all(ids.get('modalBody')).find(n=>n.tagName==='SELECT'&&n.name==='serviceType');
+assert.ok(serviceType,'upgraded job form includes a service type');assert.equal(serviceType.value,'FRP service','starting a service preselects its category in the job form');
+console.log('PASS promo CRUD and 10 design presets; model + brand image search; client rating links; light mode; pickup reminders; service categories and preselected job form');
 })().catch(error=>{console.error(error);process.exitCode=1});

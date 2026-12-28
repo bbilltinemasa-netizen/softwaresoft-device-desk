@@ -6,6 +6,12 @@ const fresh=()=>({version:1,settings:{business:'softwaresoft',businessWhatsApp:'
 const statuses=['Received','Diagnosing','Awaiting parts','In repair','Pending','Ready','Collected','Not available'];
 const outcomes=['Completed','Pending','Not available'];
 const handoverKinds=['Collected','Returned'];
+const serviceGroups=[
+  {name:'Account and device access',items:[['FRP service','Android account lock service request'],['MDM service','Mobile device management service request'],['iCloud bypass service','Apple account lock service request'],['iCloud creation service','Help creating an iCloud account']]},
+  {name:'Connectivity and checks',items:[['Network unlock service','Check eligibility and record a network unlock request'],['IMEI check service','Device identifier and status check'],['Phone diagnostics','General device inspection and fault diagnosis']]},
+  {name:'Data and software',items:[['File transfer service','Move client-authorized files between devices'],['Data backup service','Back up client-authorized device data'],['Software update service','Update or restore device software']]}
+];
+const serviceTypes=[...serviceGroups.flatMap(g=>g.items.map(x=>x[0])),'Other / custom service'];
 const authorizationStatement='I confirm that I own this device or have the owner’s permission to request the service described above. I authorize softwaresoft to perform only that agreed service. I understand that softwaresoft does not knowingly assist with stolen devices or unauthorized requests.';
 const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
@@ -45,6 +51,7 @@ const paths={
   Dashboard:'M3 3h8v8H3z M13 3h8v5h-8z M13 10h8v11h-8z M3 13h8v8H3z',
   'Phone catalog':'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M10 18h4',
   'Repair jobs':'M14 6a5 5 0 0 0-6 6L3 17l4 4 5-5a5 5 0 0 0 6-6l-3 3-4-4z',
+  Services:'M4 5h16v3H4z M4 11h16v3H4z M4 17h10v3H4z',
   'Collection log':'M4 4h16v4H4z M6 8v12h12V8 M9 12h6 M9 16h6',
   'Service promos':'M12 3v18 M3 12h18 M5.6 5.6l12.8 12.8 M18.4 5.6 5.6 18.4',
   Invoices:'M6 2h9l4 4v16l-3-2-4 2-4-2-3 2V3z M9 9h6 M9 13h6',
@@ -129,22 +136,23 @@ function dashboard(){
   const hero=el('section',{class:'hero'},el('div',{class:'eyebrow'},'softwaresoft workspace'),el('h1',{},'Device Desk'),el('p',{class:'lead'},'Your phone catalog, repairs and business records in one place.'),el('div',{class:'actions'},btn('+ New repair job',()=>jobForm()),btn('Explore catalog',()=>navigate('Phone catalog'),'ghost')));
   const metrics=el('div',{class:'metrics'},metric('Active repairs',active,'Jobs in progress','Repair jobs'),metric('Ready for pickup',ready,'Awaiting collection','Dashboard'),metric('Paid this month',money(revenue),'Current currency only','Invoices'));
   const recent=state.jobs.length?jobTable([...state.jobs].reverse().slice(0,6)):empty('No repair jobs yet','Create a job to track a customer’s device.',btn('+ New repair job',()=>jobForm()));
-  const quick=el('div',{class:'quick-grid'},['Phone catalog','Repair jobs','Invoices'].map(n=>el('button',{class:'quick-card',onclick:()=>navigate(n)},icon(n),el('strong',{},n),el('small',{},({'Phone catalog':'Find a model or chipset','Repair jobs':'Track work and status','Invoices':'Create and print bills'})[n]))));
+  const quick=el('div',{class:'quick-grid'},['Phone catalog','Services','Repair jobs','Invoices'].map(n=>el('button',{class:'quick-card',onclick:()=>navigate(n)},icon(n),el('strong',{},n),el('small',{},({'Phone catalog':'Find a model or chipset','Services':'Choose a service and start a job','Repair jobs':'Track work and status','Invoices':'Create and print bills'})[n]))));
   return el('div',{},hero,metrics,firmwarePanel(true),el('div',{class:'grid2'},panel('Recent repair jobs',recent,btn('View all',()=>navigate('Repair jobs'),'ghost')),panel('Quick access',quick)));
 }
-function jobForm(job){
-  const j=job||{customer:'',contact:'',model:'',issue:'',status:'Received',date:today(),notes:'',labor:0,deposit:0};
+function jobServiceLabel(job){const type=job.serviceType&&job.serviceType!=='Other / custom service'?job.serviceType:'';return [type,job.issue].filter(Boolean).join(' — ')||'Service'}
+function jobForm(job,service=''){
+  const j=job||{customer:'',contact:'',model:'',serviceType:service||'',issue:'',status:'Received',date:today(),notes:'',labor:0,deposit:0};
   const intakePhoto=photoPicker(j.intakePhoto||'','Phone photo at intake');
   const fields=[field('Customer name','customer',j.customer,'text',{required:true}),field('WhatsApp number','contact',j.contact,'tel',{required:true}),
-    field('Device model / code','model',j.model,'text',{required:true}),field('Status','status',j.status,'select',{options:statuses}),
+    field('Device model / code','model',j.model,'text',{required:true}),field('Service type','serviceType',job?(j.serviceType||'Other / custom service'):(j.serviceType||service||''),'select',{required:true,options:[{value:'',label:'Choose a service'},...serviceTypes]}),field('Status','status',j.status,'select',{options:statuses}),
     field('Received date','date',j.date,'date',{required:true}),field('Agreed amount','labor',j.labor,'number',{required:true}),
     field('Deposit received','deposit',j.deposit||0,'number',{required:true}),
-    field('Requested service','issue',j.issue,'textarea',{required:true,full:true}),field('Internal notes','notes',j.notes,'textarea',{full:true}),intakePhoto.node];
+    field('Service details / client request','issue',j.issue,'textarea',{required:true,full:true}),field('Internal notes','notes',j.notes,'textarea',{full:true}),intakePhoto.node];
   openModal(job?'Edit repair job':'New repair job',form(fields,d=>{
     if(intakePhoto.busy){toast('Wait for the photo to finish loading.');return}
     const record={...j,...d,intakePhoto:intakePhoto.value,labor:number(d.labor),deposit:number(d.deposit),id:job?.id||uid()};
     if(!Number.isFinite(record.labor)||record.labor<=0||!Number.isFinite(record.deposit)||record.deposit>record.labor){toast('Enter an agreed amount above zero and a deposit no greater than it.');return}
-    if(job&&state.invoices.some(i=>i.jobId===job.id)&&['customer','contact','model','issue','labor','deposit'].some(k=>record[k]!==j[k]&&!(k==='deposit'&&!j[k]&&!record[k]))){
+    if(job&&state.invoices.some(i=>i.jobId===job.id)&&['customer','contact','model','issue','labor','deposit','serviceType'].some(k=>(k!=='serviceType'||j.serviceType!==undefined)&&record[k]!==j[k]&&!(k==='deposit'&&!j[k]&&!record[k]))){
       toast('This job already has an invoice. Only status and internal notes can be changed.');return;
     }
     const commit=()=>{
@@ -154,12 +162,18 @@ function jobForm(job){
       closeModal();render();toast('Service receipt saved');
       receiptDetail(record);
     };
-    const changed=!job?.signature||['customer','contact','model','issue','labor','deposit'].some(k=>record[k]!==j[k]);
+    const changed=!job?.signature||['customer','contact','model','serviceType','issue','labor','deposit'].some(k=>record[k]!==j[k]);
     if(changed){
       record.receiptNumber=j.receiptNumber||nextReceiptNumber();
       signReceipt(record,commit,()=>jobForm(job));
     }else commit();
   },'Review and sign'));
+}
+function servicesView(){
+  const groups=serviceGroups.map(group=>panel(group.name,el('div',{class:'quick-grid'},group.items.map(([name,description])=>el('div',{class:'quick-card service-tile'},icon('Services'),el('strong',{},name),el('small',{},description),btn('Start this service',()=>jobForm(null,name),'subtle'))))));
+  const custom=el('div',{class:'quick-card service-tile'},icon('Services'),el('strong',{},'Other / custom service'),el('small',{},'Describe any service you provide and set its price on the job.'),btn('Start custom service',()=>jobForm(null,'Other / custom service'),'subtle'));
+  return el('div',{},heading('Services','Choose the service first, then register the client, device, price and signed receipt.',btn('+ Custom service',()=>jobForm(null,'Other / custom service'))),
+    el('div',{class:'notice'},'Each service opens the upgraded job form with the service selected. You can still set the amount, deposit, device, client, photos, notes and status.'),...groups,panel('More services',el('div',{class:'quick-grid'},custom)));
 }
 function photoPicker(initial='',label='Phone photo'){
   let value=initial,busy=false,generation=0;
@@ -227,7 +241,7 @@ function signReceipt(record,commit,back){
   const finish=e=>{if(e.pointerId===pointer){active=null;pointer=null}};
   canvas.addEventListener('pointerup',finish);canvas.addEventListener('pointercancel',finish);
   const error=el('p',{class:'muted',role:'alert'});
-  openModal('Client signature',el('div',{},el('p',{class:'notice'},record.customer+' · '+record.model+' · '+record.issue+' · Agreed '+money(record.labor)+' · Deposit '+money(record.deposit)),
+  openModal('Client signature',el('div',{},el('p',{class:'notice'},record.customer+' · '+record.model+' · '+jobServiceLabel(record)+' · Agreed '+money(record.labor)+' · Deposit '+money(record.deposit)),
     el('p',{class:'muted'},'Ask the client to review the service, amount and declaration before signing.'),
     el('div',{class:'consent-box'},el('label',{},consent,el('span',{},authorizationStatement))),
     canvas,error,el('div',{class:'form-actions'},btn('Back',back,'ghost'),btn('Clear',()=>{strokes.length=0;active=null;drawSignature(canvas,strokes)},'ghost'),
@@ -239,7 +253,7 @@ function receiptDetail(j){
   const currency=j.receiptCurrency||state.settings.currency,deposit=j.deposit||0;
   const sheet=el('section',{class:'invoice-sheet'},el('h2',{},state.settings.business),el('p',{},'Service receipt '+(j.receiptNumber||'Legacy record')),
     el('hr'),el('p',{},'Client · '+j.customer),el('p',{},'WhatsApp · '+(j.contact||'—')),el('p',{},'Device · '+j.model),
-    el('p',{},'Requested service · '+(j.issue||'—')),el('p',{},'Received · '+j.date),el('p',{},'Status · '+j.status),
+    el('p',{},'Requested service · '+jobServiceLabel(j)),el('p',{},'Received · '+j.date),el('p',{},'Status · '+j.status),
     el('p',{},'Agreed amount · '+invoiceMoney(j.labor,currency)),el('p',{},'Deposit · '+invoiceMoney(deposit,currency)),
     el('p',{},'Balance · '+invoiceMoney(Math.max(0,j.labor-deposit),currency)));
   if(j.authorization)sheet.append(el('p',{},'Ownership and authorization'),el('p',{},j.authorization));
@@ -253,7 +267,7 @@ function receiptDetail(j){
 function receiptWhatsAppText(j){
   const currency=j.receiptCurrency||state.settings.currency,deposit=j.deposit||0;
   return [state.settings.business,'Service receipt '+(j.receiptNumber||''),'Date: '+(j.date||''),
-    'Client: '+(j.customer||''),'Device: '+(j.model||''),'Service: '+(j.issue||''),
+    'Client: '+(j.customer||''),'Device: '+(j.model||''),'Service: '+jobServiceLabel(j),
     'Agreed amount: '+invoiceMoney(j.labor,currency),'Deposit: '+invoiceMoney(deposit,currency),
     'Balance: '+invoiceMoney(Math.max(0,j.labor-deposit),currency),'Status: '+(j.status||'')].join('\n');
 }
@@ -273,7 +287,7 @@ function receiptImageBlob(j){
   ctx.fillStyle=accent;ctx.font='800 58px Segoe UI,Arial';ctx.fillText('S',pad,110);ctx.fillStyle='#effaf2';ctx.font='700 46px Segoe UI,Arial';ctx.fillText(state.settings.business||'softwaresoft',pad+82,106);
   ctx.fillStyle='#b9d8c3';ctx.font='600 22px Segoe UI,Arial';ctx.fillText('INCORPORATED | SYSTEMS',pad+82,148);ctx.fillStyle='#dce9df';ctx.font='600 20px Segoe UI,Arial';ctx.fillText('DEVICE DESK · SERVICE INTAKE',pad,215);
   ctx.fillStyle='#184f32';ctx.font='700 38px Segoe UI,Arial';ctx.fillText('Service intake receipt',pad,338);
-  const rows=[['Receipt',j.receiptNumber||'—'],['Date received',j.date||today()],['Client',j.customer||'—'],['Device',j.model||'—'],['Requested service',j.issue||'—'],['Agreed amount',invoiceMoney(j.labor,j.receiptCurrency||state.settings.currency)],['Deposit',invoiceMoney(j.deposit||0,j.receiptCurrency||state.settings.currency)],['Balance',invoiceMoney(Math.max(0,(j.labor||0)-(j.deposit||0)),j.receiptCurrency||state.settings.currency)],['Status',j.status||'Received']];let y=400;
+  const rows=[['Receipt',j.receiptNumber||'—'],['Date received',j.date||today()],['Client',j.customer||'—'],['Device',j.model||'—'],['Requested service',jobServiceLabel(j)],['Agreed amount',invoiceMoney(j.labor,j.receiptCurrency||state.settings.currency)],['Deposit',invoiceMoney(j.deposit||0,j.receiptCurrency||state.settings.currency)],['Balance',invoiceMoney(Math.max(0,(j.labor||0)-(j.deposit||0)),j.receiptCurrency||state.settings.currency)],['Status',j.status||'Received']];let y=400;
   for(const [label,value] of rows){ctx.fillStyle='#718077';ctx.font='600 19px Segoe UI,Arial';ctx.fillText(label.toUpperCase(),pad,y);ctx.fillStyle='#1e2b22';ctx.font='600 28px Segoe UI,Arial';let text=String(value),line='';for(const word of text.split(/\s+/)){const next=line?line+' '+word:word;if(ctx.measureText(next).width>inner-20&&line){ctx.fillText(line,pad,y+42);y+=34;line=word}else line=next}ctx.fillText(line,pad,y+42);y+=94}
   if(j.authorization){ctx.fillStyle='#718077';ctx.font='600 19px Segoe UI,Arial';ctx.fillText('OWNERSHIP AND AUTHORIZATION',pad,y);ctx.fillStyle='#35453a';ctx.font='22px Segoe UI,Arial';ctx.fillText('Client authorization is recorded on the signed intake receipt.',pad,y+38);y+=82}
   if(hasPhoto){ctx.fillStyle='#184f32';ctx.font='700 22px Segoe UI,Arial';ctx.fillText('DEVICE CONDITION AT INTAKE',pad,y);y+=18;return new Promise(resolve=>{const image=new Image();image.onload=()=>{const scale=Math.min((inner-24)/image.naturalWidth,320/image.naturalHeight),w=image.naturalWidth*scale,h=image.naturalHeight*scale;round(pad,y+20,inner,h+40,16,'#f2f6f2');ctx.drawImage(image,pad+20,y+40,w,h);resolve()};image.onerror=resolve;image.src=j.intakePhoto}).then(finish)}
@@ -313,7 +327,7 @@ function issueOutcome(j){
   function refresh(){proofArea.hidden=status.value!=='Completed';pickupArea.hidden=status.value!=='Completed';noteLabel.textContent=status.value==='Not available'?'Reason for client (required)':'Client message (optional)';error.textContent=''}
   status.onchange=refresh;refresh();
   const f=el('form',{},el('p',{class:'notice'},'Staff workspace · '+j.customer+' · '+j.model),
-    el('div',{class:'field'},el('label',{},'Service outcome',status)),
+      el('div',{class:'field'},el('label',{},'Service outcome',status)),
     el('div',{class:'field'},el('label',{},'Client receipt style',design),btn('✦ Generate receipt look',generateDesign,'generate-button')),
     el('div',{class:'field'},el('label',{},noteLabel,note)),pickupArea,proofArea,error,
     el('p',{class:'muted'},'Add an expected pickup time to get a reminder one hour beforehand and a follow-up prompt if the client has not collected the device.'),
@@ -324,7 +338,7 @@ function issueOutcome(j){
     if(status.value==='Completed'&&(proof.busy||!proof.value)){error.textContent='Add a completion photo before issuing this receipt.';return}
     const history=j.outcomes||[],entry={number:(j.receiptNumber||'REC-'+j.id.slice(0,8))+'-O'+(history.length+1),
       status:status.value,message:note.value.trim(),date:today(),currency:j.receiptCurrency||state.settings.currency,
-      customer:j.customer,model:j.model,service:j.issue,amount:j.labor,deposit:j.deposit||0,business:state.settings.business,
+      customer:j.customer,model:j.model,service:jobServiceLabel(j),amount:j.labor,deposit:j.deposit||0,business:state.settings.business,
       photo:status.value==='Completed'?proof.value:'',design:design.value,expectedPickupAt:status.value==='Completed'?pickupAt.value:''};
     const oldStatus=j.status,oldHistory=j.outcomes;
     j.outcomes=[...history,entry];j.status=entry.status==='Completed'?'Ready':entry.status==='Pending'?'Pending':'Not available';
@@ -378,7 +392,7 @@ async function enablePickupNotifications(){
 function collectionLogView(){
   const handovers=state.jobs.flatMap(j=>(j.outcomes||[]).filter(o=>o.handoverStatus).map(o=>({j,o}))).sort((a,b)=>(b.o.handoverDate||'').localeCompare(a.o.handoverDate||''));
   const completed=handovers.filter(x=>x.o.handoverStatus==='Collected'),returned=handovers.filter(x=>x.o.handoverStatus==='Returned');
-  const rows=items=>items.map(({j,o})=>[o.handoverDate||'—',o.number,j.customer,j.model,o.service||j.issue||'—',badge(o.status==='Completed'?'Completed · collected':'Declined · returned'),btn('Receipt',()=>outcomeDetail(j,o),'ghost')]);
+  const rows=items=>items.map(({j,o})=>[o.handoverDate||'—',o.number,j.customer,j.model,o.service||jobServiceLabel(j),badge(o.status==='Completed'?'Completed · collected':'Declined · returned'),btn('Receipt',()=>outcomeDetail(j,o),'ghost')]);
   return el('div',{},heading('Collection log','Track completed services handed back to clients and declined services returned.',btn('+ New repair job',()=>jobForm())),
     el('div',{class:'metrics'},el('div',{class:'metric'},el('div',{class:'label'},'Completed & collected'),el('div',{class:'value'},completed.length),el('div',{class:'hint'},'Devices handed back after service')),el('div',{class:'metric'},el('div',{class:'label'},'Declined & returned'),el('div',{class:'value'},returned.length),el('div',{class:'hint'},'Devices returned when service did not proceed'))),
     panel('Completed and collected',completed.length?table(['Handed back','Receipt','Client','Device','Service','Outcome',''],rows(completed)):empty('No completed handovers yet','Open a completed outcome receipt and record when the client collects the device.')),
@@ -386,7 +400,7 @@ function collectionLogView(){
 }
 function outcomeText(j,o){
   const lines=[o.business||state.settings.business,'Service outcome receipt '+o.number,'Date: '+o.date,'Client: '+(o.customer||j.customer),
-    'Device: '+(o.model||j.model),'Service: '+(o.service??j.issue??''),'Outcome: '+o.status];
+    'Device: '+(o.model||j.model),'Service: '+(o.service||jobServiceLabel(j)),'Outcome: '+o.status];
   if(o.message)lines.push('Message: '+o.message);
   if(o.expectedPickupAt)lines.push('Expected pickup: '+new Date(o.expectedPickupAt).toLocaleString());
   if(o.handoverStatus)lines.push('Device handover: '+(o.handoverStatus==='Collected'?'Collected by client':'Returned to client')+(o.handoverDate?' on '+o.handoverDate:''));
@@ -418,7 +432,7 @@ function outcomeReceiptPng(j,o){
   const amount=o.amount??j.labor,deposit=o.deposit??j.deposit??0;
   const details=[
     ['Client',o.customer||j.customer||'—'],['Date issued',o.date||today()],
-    ['Device',o.model||j.model||'—'],['Service',o.service??j.issue??'—'],
+    ['Device',o.model||j.model||'—'],['Service',o.service||jobServiceLabel(j)],
     ['Receipt number',o.number||'—'],['Expected pickup',o.expectedPickupAt?new Date(o.expectedPickupAt).toLocaleString():'Not set'],['Device handover',o.handoverStatus?(o.handoverStatus==='Collected'?'Collected by client':'Returned to client'):'Not recorded']
   ];
   const note=String(o.message||'');
@@ -498,7 +512,7 @@ function outcomeDetail(j,o){
     el('header',{class:'outcome-brand'},el('div',{class:'outcome-mark'},'softwaresoft'),el('div',{},el('strong',{},'INCORPORATED  |  SYSTEMS'),el('small',{},'DEVICE DESK · SERVICE OUTCOME'))),
       el('div',{class:'outcome-status-band'},o.status==='Not available'?'DECLINED':String(o.status||'PENDING').toUpperCase()),
       el('div',{class:'outcome-content'},el('div',{class:'outcome-title'},el('div',{},el('h2',{},'Client outcome receipt'),el('p',{},'Service and payment details'))),
-        el('div',{class:'outcome-details'},el('div',{},el('small',{},'CLIENT'),el('strong',{},o.customer||j.customer)),el('div',{},el('small',{},'DATE ISSUED'),el('strong',{},o.date||today())),el('div',{},el('small',{},'DEVICE'),el('strong',{},o.model||j.model)),el('div',{},el('small',{},'SERVICE'),el('strong',{},o.service??j.issue??'—')),el('div',{},el('small',{},'RECEIPT NUMBER'),el('strong',{},o.number||'—')),el('div',{},el('small',{},'EXPECTED PICKUP'),el('strong',{},o.expectedPickupAt?new Date(o.expectedPickupAt).toLocaleString():'Not set')),el('div',{},el('small',{},'DEVICE HANDOVER'),el('strong',{},o.handoverStatus?(o.handoverStatus==='Collected'?'Collected by client · '+(o.handoverDate||'date not recorded'):'Returned to client · '+(o.handoverDate||'date not recorded')):'Awaiting handover record'))),
+        el('div',{class:'outcome-details'},el('div',{},el('small',{},'CLIENT'),el('strong',{},o.customer||j.customer)),el('div',{},el('small',{},'DATE ISSUED'),el('strong',{},o.date||today())),el('div',{},el('small',{},'DEVICE'),el('strong',{},o.model||j.model)),el('div',{},el('small',{},'SERVICE'),el('strong',{},o.service||jobServiceLabel(j))),el('div',{},el('small',{},'RECEIPT NUMBER'),el('strong',{},o.number||'—')),el('div',{},el('small',{},'EXPECTED PICKUP'),el('strong',{},o.expectedPickupAt?new Date(o.expectedPickupAt).toLocaleString():'Not set')),el('div',{},el('small',{},'DEVICE HANDOVER'),el('strong',{},o.handoverStatus?(o.handoverStatus==='Collected'?'Collected by client · '+(o.handoverDate||'date not recorded'):'Returned to client · '+(o.handoverDate||'date not recorded')):'Awaiting handover record'))),
       o.message?el('div',{class:'outcome-note'},el('strong',{},o.status==='Not available'?'Reason':'Message'),el('p',{},o.message)):null,
       el('div',{class:'outcome-payment'},el('strong',{},'Payment summary'),el('div',{},el('span',{},'Agreed amount'),el('strong',{},invoiceMoney(amount,currency))),el('div',{},el('span',{},'Deposit received'),el('strong',{},invoiceMoney(deposit,currency))),el('div',{class:'outcome-balance'},el('span',{},'Balance due'),el('strong',{},invoiceMoney(Math.max(0,amount-deposit),currency)))),
         o.status==='Completed'?el('div',{class:'outcome-rating'},el('strong',{},o.ratingPercent!=null?'Client rating · '+o.ratingPercent+'%':'Rate your service'),o.ratingNote?el('p',{},o.ratingNote):null,ratingLink?el('a',{href:ratingLink,target:'_blank',rel:'noopener'},'Open client rating page'):el('p',{class:'muted'},'Set the business WhatsApp number in Settings to enable the client rating link.')):null,
@@ -518,7 +532,7 @@ function jobTable(jobs){return table(['Device','Customer','Status','Received',''
 ]));}
 function jobsView(){
   const q=el('input',{type:'search',placeholder:'Search jobs or customers'}),s=el('select',{},el('option',{value:''},'All statuses'),statuses.map(x=>el('option',{value:x},x))),list=el('div');
-  const draw=()=>{const term=q.value.toLowerCase(),rows=[...state.jobs].reverse().filter(j=>[j.customer,j.model,j.issue].join(' ').toLowerCase().includes(term)&&(!s.value||j.status===s.value));list.replaceChildren(rows.length?jobTable(rows):empty('No matching jobs','Add a repair job or change the filters.'))};
+  const draw=()=>{const term=q.value.toLowerCase(),rows=[...state.jobs].reverse().filter(j=>[j.customer,j.model,j.serviceType,j.issue].join(' ').toLowerCase().includes(term)&&(!s.value||j.status===s.value));list.replaceChildren(rows.length?jobTable(rows):empty('No matching jobs','Add a repair job or change the filters.'))};
   q.oninput=draw;s.onchange=draw;draw();
   return el('div',{},heading('Repair jobs','Track devices from intake to collection.',btn('+ New repair job',()=>jobForm())),panel('Job register',el('div',{},el('div',{class:'toolbar'},q,s),list)));
 }
@@ -699,7 +713,7 @@ function invoiceForm(job){
     if(state.invoices.some(i=>i.jobId===job.id)){error.textContent='An invoice already exists for this job.';return}
     const value=number(chargeInput.value);
     if(!Number.isFinite(value)||value<=0){error.textContent='Enter a valid service charge.';return}
-    const finalLines=[{description:job.issue||'Service charge',qty:1,price:value}];
+    const finalLines=[{description:jobServiceLabel(job),qty:1,price:value}];
     const year=today().slice(0,4),prefix='INV-'+year+'-';let sequence=1;
     const used=new Set(state.invoices.map(i=>i.number));while(used.has(prefix+String(sequence).padStart(4,'0')))sequence++;
     const inv={id:uid(),number:prefix+String(sequence).padStart(4,'0'),jobId:job.id,customer:job.customer,contact:job.contact||'',model:job.model,date:today(),currency,business:state.settings.business,lines:finalLines,deposit,paid:deposit>=value,paidDate:deposit>=value?today():''};
@@ -821,7 +835,7 @@ $('restoreInput').onchange=async e=>{
   }catch{toast('Could not restore this file. Select a Device Desk JSON backup.')}
 };
 function render(){
-  applyTheme();nav();const views={'Dashboard':dashboard,'Phone catalog':catalogView,'Repair jobs':jobsView,'Collection log':collectionLogView,'Service promos':promosView,'Invoices':invoicesView,'Update resources':resourcesView,'Settings':settingsView};
+  applyTheme();nav();const views={'Dashboard':dashboard,'Phone catalog':catalogView,'Services':servicesView,'Repair jobs':jobsView,'Collection log':collectionLogView,'Service promos':promosView,'Invoices':invoicesView,'Update resources':resourcesView,'Settings':settingsView};
   const view=views[current]();$('main').replaceChildren(view);
   if(!storageOK)$('main').prepend(el('div',{class:'notice'},'Browser storage could not be read or saved. Export a backup before closing.'));
 }

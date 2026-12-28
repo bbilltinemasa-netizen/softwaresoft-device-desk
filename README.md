@@ -20,6 +20,7 @@ open **index.html** in a modern browser. No installation is required.
 
 - Search 20,810 phone catalog entries by model, code or chipset.
 - Register devices with an ownership declaration, client signature, agreed amount and deposit.
+- Use the Services workspace to start FRP, MDM, iCloud, file transfer, network unlock, IMEI check, diagnostics, backup or software update jobs. Each selection opens the signed job flow with its service type prefilled; custom service descriptions remain available.
 - View and print service receipts, track status and create invoices for manual WhatsApp sharing.
 - Record completed device collections and declined-service returns in the Collection log with their handover dates.
 - Set an expected pickup time on a completed outcome for a one-hour browser reminder and an overdue WhatsApp follow-up prompt. Reminder notifications require browser permission; scheduled checks run while Device Desk is open, and WhatsApp opens a prepared message for staff to send.
