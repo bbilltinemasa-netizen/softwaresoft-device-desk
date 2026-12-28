@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import datetime as dt
+import html
 import json
 import os
 import re
@@ -18,6 +19,7 @@ from pathlib import Path
 DEVICES_URL = "https://api.ipsw.me/v4/devices"
 DEVICE_URL = "https://api.ipsw.me/v4/device/{}?type=ipsw"
 FEED_PATH = Path(__file__).resolve().parents[1] / "firmware-feed.json"
+APPLE_RELEASES_URL = "https://support.apple.com/en-us/100100"
 
 
 def fetch_json(url: str) -> dict | list:
@@ -44,6 +46,21 @@ def date_value(value: str) -> dt.datetime:
 
 def version_value(value: str) -> tuple[int, ...]:
     return tuple(int(part) for part in re.findall(r"\d+", str(value))) or (0,)
+
+
+def latest_apple_version() -> str:
+    request = urllib.request.Request(
+        APPLE_RELEASES_URL,
+        headers={"User-Agent": "Mozilla/5.0 (compatible; softwaresoft-device-desk/1.0)"},
+    )
+    with urllib.request.urlopen(request, timeout=45) as response:
+        page = response.read().decode("utf-8", errors="replace")
+    text = html.unescape(re.sub(r"<[^>]+>", " ", page))
+    text = re.sub(r"\s+", " ", text)
+    match = re.search(r"latest version of iOS and iPadOS is\s+([0-9]+(?:\.[0-9]+)+)", text, re.IGNORECASE)
+    if not match:
+        raise RuntimeError("Apple's security releases page did not contain its current iOS/iPadOS version line.")
+    return match.group(1)
 
 
 def latest_for_device(identifier: str) -> dict | None:
@@ -74,6 +91,7 @@ def write_output(changed: bool, new_releases: list[dict]) -> None:
 
 
 def main() -> int:
+    apple_version = latest_apple_version()
     devices_data = fetch_json(DEVICES_URL)
     if not isinstance(devices_data, list):
         raise RuntimeError("IPSW.me returned an invalid device catalog.")
@@ -105,15 +123,13 @@ def main() -> int:
         platform_items = [item for item in results if item["platform"] == platform]
         if not platform_items:
             continue
-        # Version is the primary sort because Apple can publish a backport for
-        # older hardware after the current major iOS release.
-        representative = max(platform_items, key=lambda item: (version_value(item["version"]), date_value(item["postingDate"])))
-        matching = [item for item in results if item["platform"] == platform and item["version"] == representative["version"] and item["build"] == representative["build"]]
+        matching = [item for item in platform_items if item["version"] == apple_version]
+        representative = max(matching, key=lambda item: date_value(item["postingDate"])) if matching else None
         release = {
             "platform": platform,
-            "version": representative["version"],
-            "build": representative["build"],
-            "postingDate": representative["postingDate"],
+            "version": apple_version,
+            "build": representative["build"] if representative else "",
+            "postingDate": representative["postingDate"] if representative else "",
             "supportedDeviceCount": len(matching),
             "checkedDeviceCount": len(platform_items),
         }
@@ -131,8 +147,9 @@ def main() -> int:
     old_keys = {item.get("key") for item in (previous or {}).get("releases", [])}
     new_releases = [item for item in releases if previous and item["key"] not in old_keys]
     document = {
-        "source": "IPSW.me signed firmware catalog",
-        "sourceUrl": DEVICES_URL,
+        "source": "Apple security releases + IPSW.me signed catalog",
+        "sourceUrl": APPLE_RELEASES_URL,
+        "metadataUrl": DEVICES_URL,
         "checkedAt": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
         "deviceCount": len(identifiers),
         "failedDeviceChecks": len(failures),
@@ -143,7 +160,7 @@ def main() -> int:
     FEED_PATH.write_text(serialized, encoding="utf-8")
     changed = serialized != old_content
     write_output(changed, new_releases)
-    print("Current signed firmware: " + ", ".join(f"{item['platform']} {item['version']} ({item['build']})" for item in releases))
+    print("Current Apple release: " + ", ".join(f"{item['platform']} {item['version']}" + (f" ({item['build']})" if item["build"] else "") for item in releases))
     print(f"Checked {len(identifiers)} product IDs; {len(failures)} lookups failed; new releases: {len(new_releases)}")
     return 0
 
