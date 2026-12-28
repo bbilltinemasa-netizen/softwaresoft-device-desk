@@ -424,13 +424,13 @@ function promoCardCanvas(p,deviceImage){
   const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1920;
   const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas is unavailable');
   const bg=ctx.createLinearGradient(0,0,1080,1920);bg.addColorStop(0,'#17201e');bg.addColorStop(.5,'#26332e');bg.addColorStop(1,'#111817');ctx.fillStyle=bg;ctx.fillRect(0,0,1080,1920);
-  ctx.fillStyle='#91c6a0';ctx.globalAlpha=.14;ctx.beginPath();ctx.arc(930,330,390,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
+  ctx.fillStyle='#42d98a';ctx.globalAlpha=.14;ctx.beginPath();ctx.arc(930,330,390,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
   const round=(x,y,w,h,r,color)=>{ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()};
   round(70,70,940,1780,52,'#202b28');
-  round(112,118,100,100,28,'#91c6a0');ctx.fillStyle='#17231e';ctx.font='800 63px Segoe UI,Arial';ctx.textAlign='center';ctx.fillText('S',162,190);
+  round(112,118,100,100,28,'#42d98a');ctx.fillStyle='#17231e';ctx.font='800 63px Segoe UI,Arial';ctx.textAlign='center';ctx.fillText('S',162,190);
   ctx.textAlign='left';ctx.fillStyle='#eff5f0';ctx.font='700 34px Segoe UI,Arial';ctx.fillText((state.settings.business||'softwaresoft').toUpperCase(),240,160);
   ctx.fillStyle='#a8bbb0';ctx.font='500 20px Segoe UI,Arial';ctx.fillText('INCORPORATED  |  SYSTEMS',240,195);
-  round(112,270,225,48,24,'#345440');ctx.fillStyle='#d4efdb';ctx.font='700 19px Segoe UI,Arial';ctx.fillText('SERVICE UPDATE',136,301);
+  round(112,270,225,48,24,'#205739');ctx.fillStyle='#d4efdb';ctx.font='700 19px Segoe UI,Arial';ctx.fillText('SERVICE UPDATE',136,301);
   ctx.fillStyle='#f5f7f5';ctx.font='800 68px Segoe UI,Arial';const words=(p.title||'NEW SERVICE').trim().split(/\s+/);let line='',lines=[],max=850;
   for(const word of words){const next=line?line+' '+word:word;if(ctx.measureText(next).width>max&&line){lines.push(line);line=word}else line=next}if(line)lines.push(line);
   let y=420;for(const item of lines.slice(0,3)){ctx.fillText(item,112,y);y+=82}
@@ -439,13 +439,13 @@ function promoCardCanvas(p,deviceImage){
   else{
     const phoneX=393,phoneY=738,phoneW=294,phoneH=512;round(phoneX,phoneY,phoneW,phoneH,40,'#53645a');round(phoneX+13,phoneY+13,phoneW-26,phoneH-26,32,'#111816');
     round(phoneX+27,phoneY+34,phoneW-54,phoneH-68,24,'#27332d');round(phoneX+97,phoneY+19,100,11,7,'#75857a');
-    ctx.fillStyle='#91c6a0';ctx.font='700 23px Segoe UI,Arial';ctx.textAlign='center';ctx.fillText((p.device||'YOUR DEVICE').slice(0,28),540,1000);ctx.textAlign='left';
+    ctx.fillStyle='#42d98a';ctx.font='700 23px Segoe UI,Arial';ctx.textAlign='center';ctx.fillText((p.device||'YOUR DEVICE').slice(0,28),540,1000);ctx.textAlign='left';
   }
-  ctx.fillStyle='#91c6a0';ctx.font='650 27px Segoe UI,Arial';ctx.fillText((p.device||'All phone models').toUpperCase().slice(0,54),112,1390);
+  ctx.fillStyle='#42d98a';ctx.font='650 27px Segoe UI,Arial';ctx.fillText((p.device||'All phone models').toUpperCase().slice(0,54),112,1390);
   ctx.fillStyle='#e4ebe5';ctx.font='500 32px Segoe UI,Arial';const desc=(p.description||'Professional service. Contact us for details.').trim().split(/\s+/);line='';lines=[];
   for(const word of desc){const next=line?line+' '+word:word;if(ctx.measureText(next).width>830&&line){lines.push(line);line=word}else line=next}if(line)lines.push(line);
   y=1460;for(const item of lines.slice(0,4)){ctx.fillText(item,112,y);y+=46}
-  round(112,1690,856,82,18,'#91c6a0');ctx.fillStyle='#17231e';ctx.font='750 25px Segoe UI,Arial';ctx.textAlign='center';ctx.fillText((p.cta||'MESSAGE US ON WHATSAPP').toUpperCase().slice(0,48),540,1742);ctx.textAlign='left';
+  round(112,1690,856,82,18,'#42d98a');ctx.fillStyle='#17231e';ctx.font='750 25px Segoe UI,Arial';ctx.textAlign='center';ctx.fillText((p.cta||'MESSAGE US ON WHATSAPP').toUpperCase().slice(0,48),540,1742);ctx.textAlign='left';
   ctx.fillStyle='#a8bbb0';ctx.font='500 17px Segoe UI,Arial';ctx.fillText('Customer-authorized services only',112,1818);ctx.fillText('Smart Solutions, Seamless Systems.',112,1848);
   if(p.imageCredit){ctx.font='400 12px Segoe UI,Arial';ctx.fillText(('Image credit: '+p.imageCredit).slice(0,115),112,1880)}
   return canvas;
@@ -499,7 +499,7 @@ function promoImageSearch(query,onChoose){
 }
 function promoFallbackImage(label='Phone'){
   const safe=String(label).replace(/[<>&"']/g,'').slice(0,30)||'Phone';
-  const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 260"><rect width="420" height="260" rx="16" fill="#edf4ee"/><rect x="152" y="24" width="116" height="212" rx="23" fill="#315e43"/><rect x="161" y="35" width="98" height="190" rx="16" fill="#f8faf8"/><rect x="188" y="42" width="44" height="6" rx="3" fill="#a9b8ad"/><circle cx="210" cy="211" r="5" fill="#91c6a0"/><text x="210" y="142" text-anchor="middle" font-family="Arial" font-size="16" font-weight="700" fill="#315e43">'+safe+'</text></svg>';
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 260"><rect width="420" height="260" rx="16" fill="#edf4ee"/><rect x="152" y="24" width="116" height="212" rx="23" fill="#17633f"/><rect x="161" y="35" width="98" height="190" rx="16" fill="#f8faf8"/><rect x="188" y="42" width="44" height="6" rx="3" fill="#a9b8ad"/><circle cx="210" cy="211" r="5" fill="#42d98a"/><text x="210" y="142" text-anchor="middle" font-family="Arial" font-size="16" font-weight="700" fill="#17633f">'+safe+'</text></svg>';
   return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
 }
 function promoForm(existing){
