@@ -41,7 +41,7 @@ const localStorage={getItem:key=>storage.get(key)||null,setItem:(key,value)=>sto
 const commonsQueries=[];
 let commonsNoResults=false;
 const context={document,window:{DEVICE_CATALOG:[]},Node:FakeNode,FormData:FakeFormData,localStorage,
-  fetch:async url=>{if(String(url).includes('commons.wikimedia.org'))commonsQueries.push(String(url));return {ok:true,json:async()=>String(url).includes('commons.wikimedia.org')?(commonsNoResults?{}:{query:{pages:{1:{title:'File:Test phone.jpg',imageinfo:[{thumburl:'https://images.example/test.jpg',extmetadata:{Artist:{value:'Test photographer'},LicenseShortName:{value:'CC BY'}}}]}}}}):{releases:[{platform:'iOS',version:'test',build:'1'}],checkedAt:new Date().toISOString()}}},
+  fetch:async url=>{if(String(url).includes('commons.wikimedia.org'))commonsQueries.push(String(url));return {ok:true,json:async()=>String(url).includes('commons.wikimedia.org')?(commonsNoResults?{}:{query:{pages:{1:{title:'File:Samsung Galaxy S24 test phone.jpg',imageinfo:[{thumburl:'https://images.example/test.jpg',extmetadata:{Artist:{value:'Test photographer'},LicenseShortName:{value:'CC BY'}}}]},2:{title:'File:Unrelated landscape.jpg',imageinfo:[{thumburl:'https://images.example/unrelated.jpg',extmetadata:{}}]}}}}):{releases:[{platform:'iOS',version:'test',build:'1'}],checkedAt:new Date().toISOString()}}},
   setInterval:()=>0,setTimeout:()=>0,clearTimeout(){},console,URL,URLSearchParams,Blob,Intl,Date,Math,JSON,Number,String,Array,Object,Set,Map,
   confirm:()=>true,navigator:{},
 };
@@ -74,6 +74,7 @@ await new Promise(resolve=>setImmediate(resolve));
 await new Promise(resolve=>setImmediate(resolve));
 assert.equal(commonsQueries.length,2,'model searches are supplemented with brand-wide photos');
 const choose=button(imageResult,'Use image');assert.ok(choose,'device image search returns selectable results');choose.click();
+assert.doesNotMatch(imageResult.textContent,/Unrelated landscape/,'irrelevant Commons results are filtered from model search');
 assert.equal(context.lastImageChoice[0],'https://images.example/test.jpg','image result passes an image URL');
 assert.match(context.lastImageChoice[2],/Test photographer/,'image credit is included with search result');
 commonsNoResults=true;const fallback=context.promoImageSearch('Tecno Camon 30',(...args)=>{context.lastFallbackChoice=args});

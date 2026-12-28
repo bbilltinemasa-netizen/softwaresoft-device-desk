@@ -460,6 +460,13 @@ function promoImageSearch(query,onChoose){
     const data=await response.json();return Object.values(data.query?.pages||{}).filter(x=>x.imageinfo?.[0]?.thumburl);
   };
   const plain=value=>{const box=document.createElement('span');box.innerHTML=value||'';return box.textContent.trim()};
+  const relevant=page=>{
+    const title=page.title.replace(/^File:/,'').toLowerCase();
+    if(!brand)return true;
+    const brandTerms=[brand[1],...brand[2]].map(x=>x.toLowerCase());
+    const modelTerms=term.toLowerCase().split(/[^a-z0-9]+/).filter(x=>x.length>2&&!['smartphone','mobile','phone'].includes(x));
+    return brandTerms.some(word=>title.includes(word))||modelTerms.some(word=>title.includes(word));
+  };
   function showFallback(reason){
     status.textContent=reason+' A ready-to-use device illustration is available for '+(term||'this brand')+'.';
     const image=el('img',{src:promoFallbackImage(term||'Phone'),alt:'Generated '+(term||'phone')+' illustration'});
@@ -467,7 +474,7 @@ function promoImageSearch(query,onChoose){
     results.replaceChildren(el('div',{class:'promo-image-option promo-generated-option'},image,el('small',{},'Built-in illustration · '+(term||'Any phone model')),use));
   }
   function showPages(pages,label){
-    const unique=[...new Map(pages.map(page=>[page.title,page])).values()].slice(0,20);
+    const unique=[...new Map(pages.filter(relevant).map(page=>[page.title,page])).values()].slice(0,20);
     if(!unique.length){showFallback('No licensed photo matched this search.');return}
     status.textContent=label+' · '+unique.length+' image options from Wikimedia Commons. Each image keeps its file credit.';
     results.replaceChildren(...unique.map(page=>{
