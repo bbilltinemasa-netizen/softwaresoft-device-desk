@@ -180,5 +180,10 @@ const savedJobRow=all(ids.get('main')).find(n=>n.tagName==='TR'&&n.textContent.i
 assert.match(confirmMessage,/linked invoice/,'delete warns that linked invoices will also be removed');
 const afterDelete=JSON.parse(storage.get('softwaresoft.deviceDesk.v1'));
 assert.ok(!afterDelete.jobs.some(j=>j.id==='test-job-1'),'job deletion removes the saved job');assert.ok(!afterDelete.invoices.some(i=>i.jobId==='test-job-1'),'job deletion removes its linked invoice');
-console.log('PASS promo CRUD, services, signed receipt, PC/mobile WhatsApp shares, outcomes, rating, invoice, collection/return, reminders, and confirmed job deletion');
+const greenTimer=context.serviceTimerBar({model:'Timer A',status:'In repair',processingStartedAt:new Date(Date.now()-30*60000).toISOString(),serviceDurationMinutes:60});
+const yellowTimer=context.serviceTimerBar({model:'Timer B',status:'In repair',processingStartedAt:new Date(Date.now()-150*60000).toISOString(),serviceDurationMinutes:180});
+const redTimer=context.serviceTimerBar({model:'Timer C',status:'In repair',processingStartedAt:new Date(Date.now()-190*60000).toISOString(),serviceDurationMinutes:180});
+assert.match(greenTimer.className,/ontrack/,'service timer is green before the near-deadline window');assert.match(yellowTimer.className,/warning/,'service timer turns yellow near the selected deadline');assert.match(redTimer.className,/late/,'service timer turns red after the selected time expires');
+assert.equal(yellowTimer.children[1].children[0].style.width,'83%','progress bar reflects elapsed share of a three-hour target');
+console.log('PASS promo CRUD, services, signed receipt, PC/mobile WhatsApp shares, outcomes, rating, invoice, collection/return, reminders, job deletion, and green/yellow/red service timers');
 })().catch(error=>{console.error(error);process.exitCode=1});

@@ -31,7 +31,7 @@ function validState(s){
 }
 try{const raw=localStorage.getItem(storageKey);if(raw){const parsed=JSON.parse(raw);if(validState(parsed))state={...parsed,settings:{...parsed.settings,theme:parsed.settings.theme||'dark'},promos:parsed.promos||[]};else storageOK=false}}catch{storageOK=false}
 let current='Dashboard',catalogPage=0,toastTimer,promoEditorOpen=false,promoEditing=null;
-let firmwareFeed=null,firmwareError='',firmwareUnseen=[],firmwareToastKey='';
+let firmwareFeed=null,firmwareError='',firmwareUnseen=[],firmwareToastKey='',timerPainters=[];
 function toast(message){$('toast').textContent=message;$('toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',3400)}
 function save(){try{localStorage.setItem(storageKey,JSON.stringify(state));storageOK=true;return true}catch{storageOK=false;toast('Browser storage unavailable. Export a backup before closing.');return false}}
 function applyTheme(){const theme=state.settings.theme==='light'?'light':'dark';document.documentElement.dataset.theme=theme;document.querySelector('meta[name="theme-color"]')?.setAttribute('content',theme==='light'?'#f3f6f3':'#202a29')}
@@ -145,12 +145,14 @@ function jobForm(job,service=''){
   const intakePhoto=photoPicker(j.intakePhoto||'','Phone photo at intake');
   const fields=[field('Customer name','customer',j.customer,'text',{required:true}),field('WhatsApp number','contact',j.contact,'tel',{required:true}),
     field('Device model / code','model',j.model,'text',{required:true}),field('Service type','serviceType',job?(j.serviceType||'Other / custom service'):(j.serviceType||service||''),'select',{required:true,options:[{value:'',label:'Choose a service'},...serviceTypes]}),field('Status','status',j.status,'select',{options:statuses}),
-    field('Received date','date',j.date,'date',{required:true}),field('Agreed amount','labor',j.labor,'number',{required:true}),
+    field('Received date','date',j.date,'date',{required:true}),field('Target turnaround (hours)','durationHours',Number(j.serviceDurationMinutes||60)/60,'number',{required:true,min:.25,step:.25}),field('Agreed amount','labor',j.labor,'number',{required:true}),
     field('Deposit received','deposit',j.deposit||0,'number',{required:true}),
     field('Service details / client request','issue',j.issue,'textarea',{required:true,full:true}),field('Internal notes','notes',j.notes,'textarea',{full:true}),intakePhoto.node];
   openModal(job?'Edit repair job':'New repair job',form(fields,d=>{
     if(intakePhoto.busy){toast('Wait for the photo to finish loading.');return}
-    const record={...j,...d,intakePhoto:intakePhoto.value,labor:number(d.labor),deposit:number(d.deposit),id:job?.id||uid()};
+    const durationHours=Number(d.durationHours);
+    if(!Number.isFinite(durationHours)||durationHours<.25){toast('Set a target time of at least 0.25 hours.');return}
+    const record={...j,...d,intakePhoto:intakePhoto.value,labor:number(d.labor),deposit:number(d.deposit),serviceDurationMinutes:Math.round(durationHours*60),processingStartedAt:j.processingStartedAt||new Date().toISOString(),id:job?.id||uid()};
     if(!Number.isFinite(record.labor)||record.labor<=0||!Number.isFinite(record.deposit)||record.deposit>record.labor){toast('Enter an agreed amount above zero and a deposit no greater than it.');return}
     if(job&&state.invoices.some(i=>i.jobId===job.id)&&['customer','contact','model','issue','labor','deposit','serviceType'].some(k=>(k!=='serviceType'||j.serviceType!==undefined)&&record[k]!==j[k]&&!(k==='deposit'&&!j[k]&&!record[k]))){
       toast('This job already has an invoice. Only status and internal notes can be changed.');return;
@@ -535,11 +537,29 @@ function deleteJob(j){
   if(!save()){state.jobs=previousJobs;state.invoices=previousInvoices;toast('Could not delete the job. Browser storage may be unavailable.');return}
   render();toast('Job and linked records deleted');
 }
-function jobTable(jobs){return table(['Device','Customer','Status','Received',''],jobs.map(j=>[
-  j.model,j.customer,badge(j.status),j.date,el('div',{class:'row-actions'},btn('Intake receipt',()=>receiptDetail(j),'ghost'),
+function jobTable(jobs){return table(['Device','Customer','Status','Received','Time in process',''],jobs.map(j=>[
+  j.model,j.customer,badge(j.status),j.date,serviceTimerBar(j),el('div',{class:'row-actions'},btn('Intake receipt',()=>receiptDetail(j),'ghost'),
     btn('Issue outcome',()=>issueOutcome(j),'subtle'),j.outcomes?.length?btn('Latest outcome',()=>outcomeDetail(j,j.outcomes[j.outcomes.length-1]),'ghost'):null,
     btn('Edit',()=>jobForm(j),'ghost'),btn('Invoice',()=>invoiceForm(j),'ghost'),btn('Delete',()=>deleteJob(j),'danger'))
 ]));}
+function durationLabel(minutes){const value=Math.max(0,Math.ceil(Number(minutes)||0)),hours=Math.floor(value/60),mins=value%60;return hours?hours+'h '+String(mins).padStart(2,'0')+'m':value+'m'}
+function serviceTimerBar(job){
+  const start=Date.parse(job.processingStartedAt||''),target=Number(job.serviceDurationMinutes)*60000;
+  if(!Number.isFinite(start)||!Number.isFinite(target)||target<=0)return el('span',{class:'muted'},'Timer not set');
+  const stopped=['Collected','Not available','Cancelled'].includes(job.status),complete=job.status==='Ready';
+  const fill=el('span',{class:'timer-fill'}),track=el('div',{class:'timer-track','role':'progressbar','aria-label':'Service time progress'} ,fill);
+  const state=el('strong',{class:'timer-state'}),detail=el('small',{class:'timer-detail'}),wrap=el('div',{class:'service-timer'},el('div',{class:'timer-heading'},state,el('span',{},'Target '+durationLabel(target/60000))),track,detail);
+  wrap.setAttribute('aria-label','Service timer for '+job.model);
+  const paint=()=>{
+    const elapsed=Math.max(0,Date.now()-start),ratio=Math.min(1,elapsed/target),percent=Math.round(ratio*100),late=elapsed-target;
+    const tone=stopped?'stopped':complete?'complete':elapsed>=target?'late':elapsed>=target*.75?'warning':'ontrack';
+    wrap.className='service-timer '+tone;fill.style.width=(complete?100:percent)+'%';track.setAttribute('aria-valuemin','0');track.setAttribute('aria-valuemax','100');track.setAttribute('aria-valuenow',String(complete?100:percent));
+    state.textContent=stopped?'Timer stopped':complete?'Service completed':late>=0?'Out of time':tone==='warning'?'Almost due':'In process';
+    detail.textContent=stopped?'Service is no longer in progress':complete?'Completed in '+durationLabel(elapsed/60000)+' · target '+durationLabel(target/60000):late>=0?durationLabel(elapsed/60000)+' elapsed · '+durationLabel(late/60000)+' over':durationLabel(elapsed/60000)+' elapsed · '+durationLabel((target-elapsed)/60000)+' remaining';
+    track.setAttribute('aria-valuetext',state.textContent+' · '+detail.textContent);
+  };
+  timerPainters.push(paint);paint();return wrap;
+}
 function jobsView(){
   const q=el('input',{type:'search',placeholder:'Search jobs or customers'}),s=el('select',{},el('option',{value:''},'All statuses'),statuses.map(x=>el('option',{value:x},x))),list=el('div');
   const draw=()=>{const term=q.value.toLowerCase(),rows=[...state.jobs].reverse().filter(j=>[j.customer,j.model,j.serviceType,j.issue].join(' ').toLowerCase().includes(term)&&(!s.value||j.status===s.value));list.replaceChildren(rows.length?jobTable(rows):empty('No matching jobs','Add a repair job or change the filters.'))};
@@ -845,7 +865,7 @@ $('restoreInput').onchange=async e=>{
   }catch{toast('Could not restore this file. Select a Device Desk JSON backup.')}
 };
 function render(){
-  applyTheme();nav();const views={'Dashboard':dashboard,'Phone catalog':catalogView,'Services':servicesView,'Repair jobs':jobsView,'Collection log':collectionLogView,'Service promos':promosView,'Invoices':invoicesView,'Update resources':resourcesView,'Settings':settingsView};
+  timerPainters=[];applyTheme();nav();const views={'Dashboard':dashboard,'Phone catalog':catalogView,'Services':servicesView,'Repair jobs':jobsView,'Collection log':collectionLogView,'Service promos':promosView,'Invoices':invoicesView,'Update resources':resourcesView,'Settings':settingsView};
   const view=views[current]();$('main').replaceChildren(view);
   if(!storageOK)$('main').prepend(el('div',{class:'notice'},'Browser storage could not be read or saved. Export a backup before closing.'));
 }
@@ -857,3 +877,4 @@ render();
 refreshFirmwareFeed();
 setInterval(refreshFirmwareFeed,15*60*1000);
 checkPickupReminders();setInterval(checkPickupReminders,30*1000);
+setInterval(()=>timerPainters.forEach(paint=>paint()),1000);
