@@ -489,8 +489,10 @@ function promoForm(existing){
       if(imageBusy){error.textContent='Wait for the image to finish loading.';return}
       if(!title.value.trim()){error.textContent='Enter a service headline.';return}
       const record={...p,id:existing?.id||uid(),title:title.value.trim(),device:device.value.trim()||'All phone models',description:desc.value.trim(),cta:cta.value.trim()||'MESSAGE US ON WHATSAPP',imageData:selected.startsWith('data:image/')?selected:'',imageUrl:selected.startsWith('http')?selected:'',imageCredit,updatedAt:today()};
+      const previous=state.promos;
       if(existing)state.promos=state.promos.map(x=>x.id===existing.id?record:x);else state.promos.push(record);
       if(save()){promoEditing=null;promoEditorOpen=false;render();toast('Service promo saved')}
+      else state.promos=previous;
     })));
   return editor;
 }
