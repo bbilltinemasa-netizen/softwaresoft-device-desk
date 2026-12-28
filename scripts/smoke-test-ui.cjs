@@ -99,5 +99,9 @@ const feedbackSource=fs.readFileSync('feedback.html','utf8');assert.match(feedba
 const dark=all(ids.get('main')).find(n=>n.tagName==='SELECT'&&n.name==='theme');dark.value='dark';
 all(ids.get('main')).find(n=>n.tagName==='FORM').onsubmit({preventDefault(){}});
 assert.equal(document.documentElement.dataset.theme,'dark','classic dark appearance can be restored');
+button(ids.get('nav'),'Collection log').click();
+assert.match(ids.get('main').textContent,/Completed and collected/,'collection log separates completed device handovers');
+assert.match(ids.get('main').textContent,/Declined and returned/,'collection log separates declined service returns');
+assert.match(fs.readFileSync('app.js','utf8'),/Record client collection|Record device return/,'outcome receipt exposes client collection and device return actions');
 console.log('PASS promo open, save, edit, cancel; 10 generated design presets; model + brand image search; business WhatsApp rating link; light setting and persistence');
 })().catch(error=>{console.error(error);process.exitCode=1});

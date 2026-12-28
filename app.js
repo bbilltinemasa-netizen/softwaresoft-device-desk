@@ -5,6 +5,7 @@ const storageKey='softwaresoft.deviceDesk.v1';
 const fresh=()=>({version:1,settings:{business:'softwaresoft',businessWhatsApp:'',currency:'XAF',theme:'dark'},jobs:[],parts:[],invoices:[],promos:[]});
 const statuses=['Received','Diagnosing','Awaiting parts','In repair','Pending','Ready','Collected','Not available'];
 const outcomes=['Completed','Pending','Not available'];
+const handoverKinds=['Collected','Returned'];
 const authorizationStatement='I confirm that I own this device or have the owner’s permission to request the service described above. I authorize softwaresoft to perform only that agreed service. I understand that softwaresoft does not knowingly assist with stolen devices or unauthorized requests.';
 const uid=()=>globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+Math.random().toString(36).slice(2);
 const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
@@ -17,7 +18,7 @@ function validState(s){
     ['XAF','XOF','USD','EUR','GBP','NGN'].includes(s.settings.currency)&&(!s.settings.theme||['dark','light'].includes(s.settings.theme))&&
     ['jobs','parts','invoices'].every(k=>Array.isArray(s[k]))&&(!s.promos||Array.isArray(s.promos))&&
     s.jobs.every(j=>j&&typeof j.id==='string'&&typeof j.model==='string'&&statuses.includes(j.status)&&
-      validPhoto(j.intakePhoto)&&(!j.outcomes||Array.isArray(j.outcomes)&&j.outcomes.every(o=>o&&outcomes.includes(o.status)&&typeof o.number==='string'&&typeof o.date==='string'&&validPhoto(o.photo)))&&
+      validPhoto(j.intakePhoto)&&(!j.outcomes||Array.isArray(j.outcomes)&&j.outcomes.every(o=>o&&outcomes.includes(o.status)&&typeof o.number==='string'&&typeof o.date==='string'&&validPhoto(o.photo)&&(!o.handoverStatus||handoverKinds.includes(o.handoverStatus))))&&
       (!j.signature||Array.isArray(j.signature)&&j.signature.every(stroke=>Array.isArray(stroke)&&stroke.every(p=>Array.isArray(p)&&p.length===2&&p.every(v=>Number.isFinite(v)&&v>=0&&v<=1)))))&&
     s.parts.every(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&Number.isFinite(p.stock)&&p.stock>=0&&Number.isFinite(p.price)&&p.price>=0)&&
     s.invoices.every(i=>i&&typeof i.id==='string'&&typeof i.number==='string'&&Array.isArray(i.lines)&&i.lines.every(l=>l&&typeof l.description==='string'&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0));
@@ -44,6 +45,7 @@ const paths={
   Dashboard:'M3 3h8v8H3z M13 3h8v5h-8z M13 10h8v11h-8z M3 13h8v8H3z',
   'Phone catalog':'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M10 18h4',
   'Repair jobs':'M14 6a5 5 0 0 0-6 6L3 17l4 4 5-5a5 5 0 0 0 6-6l-3 3-4-4z',
+  'Collection log':'M4 4h16v4H4z M6 8v12h12V8 M9 12h6 M9 16h6',
   'Service promos':'M12 3v18 M3 12h18 M5.6 5.6l12.8 12.8 M18.4 5.6 5.6 18.4',
   Invoices:'M6 2h9l4 4v16l-3-2-4 2-4-2-3 2V3z M9 9h6 M9 13h6',
   'Update resources':'M12 3v12 M7 10l5 5 5-5 M4 17v4h16v-4',
@@ -329,10 +331,28 @@ function issueOutcome(j){
   };
   openModal('Issue service outcome',f);
 }
+function recordHandover(j,o){
+  if(!['Completed','Not available'].includes(o.status))return;
+  const handoverStatus=o.status==='Completed'?'Collected':'Returned';
+  const previous={handoverStatus:o.handoverStatus,handoverDate:o.handoverDate,jobStatus:j.status};
+  o.handoverStatus=handoverStatus;o.handoverDate=today();j.status='Collected';
+  if(!save()){Object.assign(o,{handoverStatus:previous.handoverStatus,handoverDate:previous.handoverDate});j.status=previous.jobStatus;toast('Could not save the device handover.');return}
+  render();outcomeDetail(j,o);toast(handoverStatus==='Collected'?'Device collection recorded':'Device return recorded');
+}
+function collectionLogView(){
+  const handovers=state.jobs.flatMap(j=>(j.outcomes||[]).filter(o=>o.handoverStatus).map(o=>({j,o}))).sort((a,b)=>(b.o.handoverDate||'').localeCompare(a.o.handoverDate||''));
+  const completed=handovers.filter(x=>x.o.handoverStatus==='Collected'),returned=handovers.filter(x=>x.o.handoverStatus==='Returned');
+  const rows=items=>items.map(({j,o})=>[o.handoverDate||'—',o.number,j.customer,j.model,o.service||j.issue||'—',badge(o.status==='Completed'?'Completed · collected':'Declined · returned'),btn('Receipt',()=>outcomeDetail(j,o),'ghost')]);
+  return el('div',{},heading('Collection log','Track completed services handed back to clients and declined services returned.',btn('+ New repair job',()=>jobForm())),
+    el('div',{class:'metrics'},el('div',{class:'metric'},el('div',{class:'label'},'Completed & collected'),el('div',{class:'value'},completed.length),el('div',{class:'hint'},'Devices handed back after service')),el('div',{class:'metric'},el('div',{class:'label'},'Declined & returned'),el('div',{class:'value'},returned.length),el('div',{class:'hint'},'Devices returned when service did not proceed'))),
+    panel('Completed and collected',completed.length?table(['Handed back','Receipt','Client','Device','Service','Outcome',''],rows(completed)):empty('No completed handovers yet','Open a completed outcome receipt and record when the client collects the device.')),
+    panel('Declined and returned',returned.length?table(['Returned','Receipt','Client','Device','Service','Outcome',''],rows(returned)):empty('No returned devices recorded yet','Open a declined outcome receipt and record when the device is handed back.')));
+}
 function outcomeText(j,o){
   const lines=[o.business||state.settings.business,'Service outcome receipt '+o.number,'Date: '+o.date,'Client: '+(o.customer||j.customer),
     'Device: '+(o.model||j.model),'Service: '+(o.service??j.issue??''),'Outcome: '+o.status];
   if(o.message)lines.push('Message: '+o.message);
+  if(o.handoverStatus)lines.push('Device handover: '+(o.handoverStatus==='Collected'?'Collected by client':'Returned to client')+(o.handoverDate?' on '+o.handoverDate:''));
   const amount=o.amount??j.labor,deposit=o.deposit??j.deposit??0;
   lines.push('Agreed amount: '+invoiceMoney(amount,o.currency),'Deposit: '+invoiceMoney(deposit,o.currency));
   if(o.status==='Completed')lines.push('Balance: '+invoiceMoney(Math.max(0,amount-deposit),o.currency));
@@ -362,7 +382,7 @@ function outcomeReceiptPng(j,o){
   const details=[
     ['Client',o.customer||j.customer||'—'],['Date issued',o.date||today()],
     ['Device',o.model||j.model||'—'],['Service',o.service??j.issue??'—'],
-    ['Receipt number',o.number||'—']
+    ['Receipt number',o.number||'—'],['Device handover',o.handoverStatus?(o.handoverStatus==='Collected'?'Collected by client':'Returned to client'):'Not recorded']
   ];
   const note=String(o.message||'');
   const noteLines=[];
@@ -441,7 +461,7 @@ function outcomeDetail(j,o){
     el('header',{class:'outcome-brand'},el('div',{class:'outcome-mark'},'softwaresoft'),el('div',{},el('strong',{},'INCORPORATED  |  SYSTEMS'),el('small',{},'DEVICE DESK · SERVICE OUTCOME'))),
       el('div',{class:'outcome-status-band'},o.status==='Not available'?'DECLINED':String(o.status||'PENDING').toUpperCase()),
       el('div',{class:'outcome-content'},el('div',{class:'outcome-title'},el('div',{},el('h2',{},'Client outcome receipt'),el('p',{},'Service and payment details'))),
-        el('div',{class:'outcome-details'},el('div',{},el('small',{},'CLIENT'),el('strong',{},o.customer||j.customer)),el('div',{},el('small',{},'DATE ISSUED'),el('strong',{},o.date||today())),el('div',{},el('small',{},'DEVICE'),el('strong',{},o.model||j.model)),el('div',{},el('small',{},'SERVICE'),el('strong',{},o.service??j.issue??'—')),el('div',{},el('small',{},'RECEIPT NUMBER'),el('strong',{},o.number||'—'))),
+        el('div',{class:'outcome-details'},el('div',{},el('small',{},'CLIENT'),el('strong',{},o.customer||j.customer)),el('div',{},el('small',{},'DATE ISSUED'),el('strong',{},o.date||today())),el('div',{},el('small',{},'DEVICE'),el('strong',{},o.model||j.model)),el('div',{},el('small',{},'SERVICE'),el('strong',{},o.service??j.issue??'—')),el('div',{},el('small',{},'RECEIPT NUMBER'),el('strong',{},o.number||'—')),el('div',{},el('small',{},'DEVICE HANDOVER'),el('strong',{},o.handoverStatus?(o.handoverStatus==='Collected'?'Collected by client · '+(o.handoverDate||'date not recorded'):'Returned to client · '+(o.handoverDate||'date not recorded')):'Awaiting handover record'))),
       o.message?el('div',{class:'outcome-note'},el('strong',{},o.status==='Not available'?'Reason':'Message'),el('p',{},o.message)):null,
       el('div',{class:'outcome-payment'},el('strong',{},'Payment summary'),el('div',{},el('span',{},'Agreed amount'),el('strong',{},invoiceMoney(amount,currency))),el('div',{},el('span',{},'Deposit received'),el('strong',{},invoiceMoney(deposit,currency))),el('div',{class:'outcome-balance'},el('span',{},'Balance due'),el('strong',{},invoiceMoney(Math.max(0,amount-deposit),currency)))),
         o.status==='Completed'?el('div',{class:'outcome-rating'},el('strong',{},o.ratingPercent!=null?'Client rating · '+o.ratingPercent+'%':'Rate your service'),o.ratingNote?el('p',{},o.ratingNote):null,ratingLink?el('a',{href:ratingLink,target:'_blank',rel:'noopener'},'Open client rating page'):el('p',{class:'muted'},'Set the business WhatsApp number in Settings to enable the client rating link.')):null,
@@ -450,6 +470,7 @@ function outcomeDetail(j,o){
   openModal('Client outcome receipt',el('div',{},sheet,el('div',{class:'form-actions'},
     btn('Share receipt + message',()=>shareOutcome(j,o)),btn('✦ Generate receipt look',()=>{o.design=randomPromoDesign(o.design||design.id).id;if(save()){render();outcomeDetail(j,o);toast('Fresh receipt design generated')}},'generate-button'),o.status==='Completed'?btn(o.ratingPercent!=null?'Update client rating':'Record client rating',()=>recordOutcomeRating(j,o),'ghost'):null,btn('Download receipt image',async()=>{try{downloadOutcomeImage(await outcomeReceiptPng(j,o),o)}catch{toast('Could not create the receipt image.')}},'ghost'),btn('Print / PDF',()=>window.print(),'ghost'),
     o.photo?btn('Share / save photo',()=>sharePhoto(o.photo,'completed-'+o.number),'ghost'):null,
+    ['Completed','Not available'].includes(o.status)?btn(o.handoverStatus?'Update device handover':(o.status==='Completed'?'Record client collection':'Record device return'),()=>recordHandover(j,o),'subtle'):null,
     btn('Staff controls',()=>issueOutcome(j),'ghost')),el('p',{class:'muted outcome-share-hint'},'On phones that support file sharing, the receipt PNG and full message open together in the share sheet. On PCs, the complete message is prepared and the PNG downloads for attachment.')));
 }
 function jobTable(jobs){return table(['Device','Customer','Status','Received',''],jobs.map(j=>[
@@ -761,7 +782,7 @@ $('restoreInput').onchange=async e=>{
   }catch{toast('Could not restore this file. Select a Device Desk JSON backup.')}
 };
 function render(){
-  applyTheme();nav();const views={'Dashboard':dashboard,'Phone catalog':catalogView,'Repair jobs':jobsView,'Service promos':promosView,'Invoices':invoicesView,'Update resources':resourcesView,'Settings':settingsView};
+  applyTheme();nav();const views={'Dashboard':dashboard,'Phone catalog':catalogView,'Repair jobs':jobsView,'Collection log':collectionLogView,'Service promos':promosView,'Invoices':invoicesView,'Update resources':resourcesView,'Settings':settingsView};
   const view=views[current]();$('main').replaceChildren(view);
   if(!storageOK)$('main').prepend(el('div',{class:'notice'},'Browser storage could not be read or saved. Export a backup before closing.'));
 }
