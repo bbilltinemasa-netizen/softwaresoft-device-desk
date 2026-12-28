@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const catalog=window.DEVICE_CATALOG||[];
 const storageKey='softwaresoft.deviceDesk.v1';
-const fresh=()=>({version:1,settings:{business:'softwaresoft',currency:'XAF'},jobs:[],parts:[],invoices:[],promos:[]});
+const fresh=()=>({version:1,settings:{business:'softwaresoft',currency:'XAF',theme:'dark'},jobs:[],parts:[],invoices:[],promos:[]});
 const statuses=['Received','Diagnosing','Awaiting parts','In repair','Pending','Ready','Collected','Not available'];
 const outcomes=['Completed','Pending','Not available'];
 const authorizationStatement='I confirm that I own this device or have the owner’s permission to request the service described above. I authorize softwaresoft to perform only that agreed service. I understand that softwaresoft does not knowingly assist with stolen devices or unauthorized requests.';
@@ -14,7 +14,7 @@ const validPhoto=p=>!p||(typeof p==='string'&&p.length<2000000&&/^data:image\/jp
 let state=fresh(),storageOK=true;
 function validState(s){
   return s&&s.version===1&&s.settings&&typeof s.settings.business==='string'&&
-    ['XAF','XOF','USD','EUR','GBP','NGN'].includes(s.settings.currency)&&
+    ['XAF','XOF','USD','EUR','GBP','NGN'].includes(s.settings.currency)&&(!s.settings.theme||['dark','light'].includes(s.settings.theme))&&
     ['jobs','parts','invoices'].every(k=>Array.isArray(s[k]))&&(!s.promos||Array.isArray(s.promos))&&
     s.jobs.every(j=>j&&typeof j.id==='string'&&typeof j.model==='string'&&statuses.includes(j.status)&&
       validPhoto(j.intakePhoto)&&(!j.outcomes||Array.isArray(j.outcomes)&&j.outcomes.every(o=>o&&outcomes.includes(o.status)&&typeof o.number==='string'&&typeof o.date==='string'&&validPhoto(o.photo)))&&
@@ -22,11 +22,12 @@ function validState(s){
     s.parts.every(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&Number.isFinite(p.stock)&&p.stock>=0&&Number.isFinite(p.price)&&p.price>=0)&&
     s.invoices.every(i=>i&&typeof i.id==='string'&&typeof i.number==='string'&&Array.isArray(i.lines)&&i.lines.every(l=>l&&typeof l.description==='string'&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0));
 }
-try{const raw=localStorage.getItem(storageKey);if(raw){const parsed=JSON.parse(raw);if(validState(parsed))state={...parsed,promos:parsed.promos||[]};else storageOK=false}}catch{storageOK=false}
-let current='Dashboard',catalogPage=0,toastTimer;
+try{const raw=localStorage.getItem(storageKey);if(raw){const parsed=JSON.parse(raw);if(validState(parsed))state={...parsed,settings:{...parsed.settings,theme:parsed.settings.theme||'dark'},promos:parsed.promos||[]};else storageOK=false}}catch{storageOK=false}
+let current='Dashboard',catalogPage=0,toastTimer,promoEditorOpen=false,promoEditing=null;
 let firmwareFeed=null,firmwareError='',firmwareUnseen=[],firmwareToastKey='';
 function toast(message){$('toast').textContent=message;$('toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',3400)}
 function save(){try{localStorage.setItem(storageKey,JSON.stringify(state));storageOK=true;return true}catch{storageOK=false;toast('Browser storage unavailable. Export a backup before closing.');return false}}
+function applyTheme(){const theme=state.settings.theme==='light'?'light':'dark';document.documentElement.dataset.theme=theme;document.querySelector('meta[name="theme-color"]')?.setAttribute('content',theme==='light'?'#f3f6f3':'#202a29')}
 function el(tag,attrs={},...children){
   const n=document.createElement(tag);
   for(const [k,v] of Object.entries(attrs)){
@@ -484,14 +485,14 @@ function promoForm(existing){
     el('div',{class:'field full'},el('label',{},'Button text',cta)),
     el('div',{class:'field full promo-image-control'},el('strong',{},'Device image'),btn('Search Commons images',loadSearch,'ghost'),el('label',{},'Upload your own phone image',imageInput),resultBox)),error,
     el('div',{class:'promo-preview-wrap'},el('h3',{},'Preview · WhatsApp Status'),preview),
-    el('div',{class:'form-actions'},btn('Cancel',closeModal,'ghost'),btn(existing?'Save changes':'Save promo',()=>{
+    el('div',{class:'form-actions'},btn('Cancel',()=>{promoEditing=null;promoEditorOpen=false;render()},'ghost'),btn(existing?'Save changes':'Save promo',()=>{
       if(imageBusy){error.textContent='Wait for the image to finish loading.';return}
       if(!title.value.trim()){error.textContent='Enter a service headline.';return}
       const record={...p,id:existing?.id||uid(),title:title.value.trim(),device:device.value.trim()||'All phone models',description:desc.value.trim(),cta:cta.value.trim()||'MESSAGE US ON WHATSAPP',imageData:selected.startsWith('data:image/')?selected:'',imageUrl:selected.startsWith('http')?selected:'',imageCredit,updatedAt:today()};
       if(existing)state.promos=state.promos.map(x=>x.id===existing.id?record:x);else state.promos.push(record);
-      if(save()){closeModal();render();toast('Service promo saved')}
+      if(save()){promoEditing=null;promoEditorOpen=false;render();toast('Service promo saved')}
     })));
-  openModal(existing?'Edit service promo':'Create service promo',editor);
+  return editor;
 }
 function promoDownload(p){
   const finish=image=>{try{const canvas=promoCardCanvas(p,image),a=el('a',{href:canvas.toDataURL('image/png'),download:'softwaresoft-service-'+(p.device||'phone').replace(/[^a-z0-9]+/gi,'-').toLowerCase()+'.png'});document.body.append(a);a.click();a.remove()}catch{toast('Could not create the promo image. Try a different device image.')}};
@@ -503,10 +504,12 @@ async function promoShare(p){
   promoDownload(p);window.open('https://wa.me/?text='+encodeURIComponent(p.title+' — '+p.device),'_blank','noopener,noreferrer');toast('Promo image downloaded. Attach it in WhatsApp to share.');
 }
 function promosView(){
-  const cards=[...state.promos].reverse().map(p=>el('article',{class:'promo-saved-card'},el('div',{class:'promo-saved-thumb'},el('span',{},'S'),el('strong',{},p.device||'All phone models')),el('div',{class:'promo-saved-info'},el('h3',{},p.title),el('p',{class:'muted'},p.description||'Service announcement'),el('div',{class:'row-actions'},btn('Edit',()=>promoForm(p),'ghost'),btn('Download PNG',()=>promoDownload(p),'subtle'),btn('Share',()=>promoShare(p)),btn('Delete',()=>{if(confirm('Delete this saved promo?')){state.promos=state.promos.filter(x=>x.id!==p.id);if(save())render()}} ,'danger')))));
-  return el('div',{},heading('Service promos','Create branded service announcements for WhatsApp Status and client chats.',btn('+ New service promo',()=>promoForm())),
+  if(promoEditorOpen)return el('div',{},heading(promoEditing?'Edit service promo':'New service promo','Build a branded image for WhatsApp Status and client chats.'),promoForm(promoEditing));
+  const cards=[...state.promos].reverse().map(p=>el('article',{class:'promo-saved-card'},el('div',{class:'promo-saved-thumb'},el('span',{},'S'),el('strong',{},p.device||'All phone models')),el('div',{class:'promo-saved-info'},el('h3',{},p.title),el('p',{class:'muted'},p.description||'Service announcement'),el('div',{class:'row-actions'},btn('Edit',()=>{promoEditing=p;promoEditorOpen=true;render()},'ghost'),btn('Download PNG',()=>promoDownload(p),'subtle'),btn('Share',()=>promoShare(p)),btn('Delete',()=>{if(confirm('Delete this saved promo?')){state.promos=state.promos.filter(x=>x.id!==p.id);if(save())render()}} ,'danger')))));
+  const start=()=>{promoEditing=null;promoEditorOpen=true;render()};
+  return el('div',{},heading('Service promos','Create branded service announcements for WhatsApp Status and client chats.',btn('+ New service promo',start)),
     el('section',{class:'promo-intro'},el('div',{class:'eyebrow'},'softwaresoft · Service announcements'),el('h2',{},'Turn a service update into a shareable post.'),el('p',{class:'muted'},'Search across phone brands and models, add your service details, preview the branded layout, and save a PNG for WhatsApp.')),
-    panel('Saved promos',cards.length?el('div',{class:'promo-saved-list'},cards):empty('No service promos yet','Create a post for a service you want clients to know about.',btn('+ New service promo',()=>promoForm()))));
+    panel('Saved promos',cards.length?el('div',{class:'promo-saved-list'},cards):empty('No service promos yet','Create a post for a service you want clients to know about.',btn('+ New service promo',start))));
 }
 function invoiceForm(job){
   const existing=state.invoices.find(i=>i.jobId===job.id);
@@ -628,9 +631,10 @@ function downloadBackup(){
 }
 function settingsView(){
   const settingsForm=el('form',{},el('div',{class:'fields'},field('Business name','business',state.settings.business,'text',{required:true}),
-    field('Currency','currency',state.settings.currency,'select',{options:['XAF','XOF','USD','EUR','GBP','NGN']})),
+    field('Currency','currency',state.settings.currency,'select',{options:['XAF','XOF','USD','EUR','GBP','NGN']}),
+    field('Appearance','theme',state.settings.theme||'dark','select',{options:[{value:'dark',label:'Classic dark'},{value:'light',label:'Light'}]})),
     el('div',{class:'form-actions'},el('button',{type:'submit'},'Save settings')));
-  settingsForm.onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(settingsForm));state.settings={business:d.business,currency:d.currency};if(save())toast('Settings saved');render()};
+  settingsForm.onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(settingsForm));state.settings={...state.settings,business:d.business,currency:d.currency,theme:d.theme};applyTheme();if(save())toast('Settings saved');render()};
   return el('div',{class:'settings-grid'},heading('Settings','Manage your workspace and backups.'),
     panel('Business details',settingsForm),panel('Backup and restore',el('div',{},el('p',{class:'lead'},'Backups contain customer and business records. Keep them in a private location. Restoring replaces this browser’s workspace.'),
       el('div',{class:'form-actions'},btn('Export backup',downloadBackup,'ghost'),btn('Restore backup',()=>$('restoreInput').click())))));
@@ -640,11 +644,11 @@ $('restoreInput').onchange=async e=>{
   try{
     const imported=JSON.parse(await file.text());if(!validState(imported))throw Error('Invalid backup');
     if(!confirm('Replace this browser’s current workspace with the selected backup?'))return;
-    state={...imported,promos:imported.promos||[]};const saved=save();render();if(saved)toast('Backup restored');
+    state={...imported,settings:{...imported.settings,theme:imported.settings.theme||'dark'},promos:imported.promos||[]};applyTheme();const saved=save();render();if(saved)toast('Backup restored');
   }catch{toast('Could not restore this file. Select a Device Desk JSON backup.')}
 };
 function render(){
-  nav();const views={'Dashboard':dashboard,'Phone catalog':catalogView,'Repair jobs':jobsView,'Service promos':promosView,'Invoices':invoicesView,'Update resources':resourcesView,'Settings':settingsView};
+  applyTheme();nav();const views={'Dashboard':dashboard,'Phone catalog':catalogView,'Repair jobs':jobsView,'Service promos':promosView,'Invoices':invoicesView,'Update resources':resourcesView,'Settings':settingsView};
   const view=views[current]();$('main').replaceChildren(view);
   if(!storageOK)$('main').prepend(el('div',{class:'notice'},'Browser storage could not be read or saved. Export a backup before closing.'));
 }
