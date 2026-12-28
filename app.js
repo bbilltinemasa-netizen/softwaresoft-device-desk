@@ -2,7 +2,7 @@
 const $=id=>document.getElementById(id);
 const catalog=window.DEVICE_CATALOG||[];
 const storageKey='softwaresoft.deviceDesk.v1';
-const fresh=()=>({version:1,settings:{business:'softwaresoft',currency:'XAF',theme:'dark'},jobs:[],parts:[],invoices:[],promos:[]});
+const fresh=()=>({version:1,settings:{business:'softwaresoft',businessWhatsApp:'',currency:'XAF',theme:'dark'},jobs:[],parts:[],invoices:[],promos:[]});
 const statuses=['Received','Diagnosing','Awaiting parts','In repair','Pending','Ready','Collected','Not available'];
 const outcomes=['Completed','Pending','Not available'];
 const authorizationStatement='I confirm that I own this device or have the owner’s permission to request the service described above. I authorize softwaresoft to perform only that agreed service. I understand that softwaresoft does not knowingly assist with stolen devices or unauthorized requests.';
@@ -244,6 +244,7 @@ function receiptDetail(j){
   if(j.intakePhoto)sheet.append(el('p',{},'Phone condition at intake'),el('img',{class:'receipt-photo',src:j.intakePhoto,alt:'Phone condition at intake'}));
   if(j.signature?.length){const canvas=el('canvas',{width:600,height:180,class:'signature-display'});drawSignature(canvas,j.signature);sheet.append(el('p',{},'Client signature · '+(j.signedAt||'')),canvas)}
   openModal('Service receipt',el('div',{},sheet,el('div',{class:'form-actions'},btn('Send on WhatsApp',()=>shareReceipt(j)),
+    btn('✦ Generate receipt look',()=>{j.receiptDesign=randomPromoDesign(j.receiptDesign||'emerald-signature').id;if(save()){closeModal();receiptDetail(j);toast('Fresh receipt design generated')}},'generate-button'),
     btn('Print / PDF',()=>window.print(),'ghost'),j.intakePhoto?btn('Save intake photo',()=>downloadPhoto(j.intakePhoto,'intake-'+(j.receiptNumber||j.id)),'ghost'):null,
     btn('Issue outcome',()=>issueOutcome(j),'subtle'),btn('Edit',()=>jobForm(j),'ghost'))));
 }
@@ -261,16 +262,39 @@ function whatsappDigits(value){
 function openReceiptWhatsApp(j,digits){
   window.open('https://wa.me/'+digits+'?text='+encodeURIComponent(receiptWhatsAppText(j)),'_blank','noopener,noreferrer');
 }
+function receiptImageBlob(j){
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');if(!ctx)return Promise.reject(new Error('Image canvas is unavailable.'));
+  const chosen=promoDesignFor(j.receiptDesign||'emerald-signature'),accents={emerald:'#42d98a',ocean:'#68b7ff',sunset:'#ff9878',violet:'#c5a0ff',ivory:'#17633f'},accent=accents[chosen.palette]||accents.emerald;
+  const width=1200,pad=82,inner=width-pad*2,hasPhoto=Boolean(j.intakePhoto),hasSignature=Boolean(j.signature?.length);canvas.width=width;canvas.height=1540+(hasPhoto?390:0)+(hasSignature?220:0);
+  ctx.fillStyle='#edf2ee';ctx.fillRect(0,0,width,canvas.height);const round=(x,y,w,h,r,color)=>{ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=color;ctx.fill()};
+  round(35,32,width-70,canvas.height-64,28,'#fff');const header=chosen.palette==='ocean'?'#10243b':chosen.palette==='sunset'?'#3d2025':chosen.palette==='violet'?'#2c1c45':'#153923';round(35,32,width-70,230,28,header);ctx.fillStyle=header;ctx.fillRect(35,150,width-70,112);if(chosen.layout==='editorial')round(35,32,20,canvas.height-64,10,accent);if(chosen.layout==='spotlight'){ctx.globalAlpha=.16;ctx.fillStyle=accent;ctx.beginPath();ctx.arc(width-120,160,150,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1}
+  ctx.fillStyle=accent;ctx.font='800 58px Segoe UI,Arial';ctx.fillText('S',pad,110);ctx.fillStyle='#effaf2';ctx.font='700 46px Segoe UI,Arial';ctx.fillText(state.settings.business||'softwaresoft',pad+82,106);
+  ctx.fillStyle='#b9d8c3';ctx.font='600 22px Segoe UI,Arial';ctx.fillText('INCORPORATED | SYSTEMS',pad+82,148);ctx.fillStyle='#dce9df';ctx.font='600 20px Segoe UI,Arial';ctx.fillText('DEVICE DESK · SERVICE INTAKE',pad,215);
+  ctx.fillStyle='#184f32';ctx.font='700 38px Segoe UI,Arial';ctx.fillText('Service intake receipt',pad,338);
+  const rows=[['Receipt',j.receiptNumber||'—'],['Date received',j.date||today()],['Client',j.customer||'—'],['Device',j.model||'—'],['Requested service',j.issue||'—'],['Agreed amount',invoiceMoney(j.labor,j.receiptCurrency||state.settings.currency)],['Deposit',invoiceMoney(j.deposit||0,j.receiptCurrency||state.settings.currency)],['Balance',invoiceMoney(Math.max(0,(j.labor||0)-(j.deposit||0)),j.receiptCurrency||state.settings.currency)],['Status',j.status||'Received']];let y=400;
+  for(const [label,value] of rows){ctx.fillStyle='#718077';ctx.font='600 19px Segoe UI,Arial';ctx.fillText(label.toUpperCase(),pad,y);ctx.fillStyle='#1e2b22';ctx.font='600 28px Segoe UI,Arial';let text=String(value),line='';for(const word of text.split(/\s+/)){const next=line?line+' '+word:word;if(ctx.measureText(next).width>inner-20&&line){ctx.fillText(line,pad,y+42);y+=34;line=word}else line=next}ctx.fillText(line,pad,y+42);y+=94}
+  if(j.authorization){ctx.fillStyle='#718077';ctx.font='600 19px Segoe UI,Arial';ctx.fillText('OWNERSHIP AND AUTHORIZATION',pad,y);ctx.fillStyle='#35453a';ctx.font='22px Segoe UI,Arial';ctx.fillText('Client authorization is recorded on the signed intake receipt.',pad,y+38);y+=82}
+  if(hasPhoto){ctx.fillStyle='#184f32';ctx.font='700 22px Segoe UI,Arial';ctx.fillText('DEVICE CONDITION AT INTAKE',pad,y);y+=18;return new Promise(resolve=>{const image=new Image();image.onload=()=>{const scale=Math.min((inner-24)/image.naturalWidth,320/image.naturalHeight),w=image.naturalWidth*scale,h=image.naturalHeight*scale;round(pad,y+20,inner,h+40,16,'#f2f6f2');ctx.drawImage(image,pad+20,y+40,w,h);resolve()};image.onerror=resolve;image.src=j.intakePhoto}).then(finish)}
+  return finish();
+  function finish(){if(hasSignature){ctx.fillStyle='#184f32';ctx.font='700 22px Segoe UI,Arial';ctx.fillText('CLIENT SIGNATURE',pad,canvas.height-250);const sign=el('canvas',{width:600,height:150});drawSignature(sign,j.signature);ctx.drawImage(sign,pad,canvas.height-225,600,150)}ctx.fillStyle='#77847b';ctx.font='20px Segoe UI,Arial';ctx.fillText('Customer-authorized services only · softwaresoft Incorporated | Systems',pad,canvas.height-80);return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('Could not create intake receipt image.')),'image/png'))}
+}
+function downloadReceiptImage(blob,j){const url=URL.createObjectURL(blob),link=el('a',{href:url,download:'soft-intake-'+String(j.receiptNumber||j.id).replace(/[^a-z0-9_-]/gi,'-')+'.png'});document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
+async function sendReceiptImage(j,digits){
+  const message=receiptWhatsAppText(j);const blob=await receiptImageBlob(j),file=new File([blob],'soft-intake-'+(j.receiptNumber||'receipt')+'.png',{type:'image/png'});
+  if(navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file],text:message,title:'Service intake receipt'});return}catch(error){if(error?.name==='AbortError')return}}
+  downloadReceiptImage(blob,j);window.open('https://wa.me/'+digits+'?text='+encodeURIComponent(message),'_blank','noopener,noreferrer');
+  openModal('Receipt ready for WhatsApp',el('div',{},el('p',{class:'muted'},'The full intake receipt text is prepared in the client chat and the branded receipt PNG is downloaded. Attach the PNG before sending.'),el('div',{class:'form-actions'},btn('Open WhatsApp',()=>window.open('https://wa.me/'+digits+'?text='+encodeURIComponent(message),'_blank','noopener,noreferrer'),'subtle'),btn('Close',closeModal,'ghost'))));
+}
 function shareReceipt(j){
   const digits=whatsappDigits(j.contact);
-  if(digits){openReceiptWhatsApp(j,digits);return}
+  if(digits){sendReceiptImage(j,digits).catch(e=>toast('Could not prepare intake receipt. '+(e.message||'')));return}
   const phone=el('input',{type:'tel',placeholder:'e.g. +237 674 286 312','aria-label':'Client WhatsApp number'});phone.value=j.contact||'';
   const error=el('p',{class:'muted',role:'alert'});
   openModal('Send receipt on WhatsApp',el('div',{},el('p',{class:'muted'},'Enter the client’s WhatsApp number with the country code.'),
     el('div',{class:'field'},el('label',{},'Client WhatsApp number',phone)),error,
     el('div',{class:'form-actions'},btn('Back',()=>receiptDetail(j),'ghost'),btn('Open WhatsApp',()=>{
       const number=whatsappDigits(phone.value);if(!number){error.textContent='Enter a valid international number including the country code.';return}
-      openReceiptWhatsApp(j,number);
+      sendReceiptImage(j,number).catch(e=>toast('Could not prepare intake receipt. '+(e.message||'')));
     }))));
 }
 function issueOutcome(j){
@@ -278,12 +302,15 @@ function issueOutcome(j){
   const status=el('select',{'aria-label':'Service outcome'},outcomes.map(v=>el('option',{value:v},v)));
   status.value=previous?.status||'Completed';
   const note=el('textarea',{placeholder:'Message the client can see','aria-label':'Client message'});note.value='';
+  const design=el('select',{'aria-label':'Receipt design'},promoDesigns.map(x=>el('option',{value:x.id},x.name)));design.value=previous?.design||'emerald-signature';
+  const generateDesign=()=>{design.value=randomPromoDesign(design.value).id;toast('Fresh receipt look generated')};
   const proof=photoPicker('','Completion photo'),error=el('p',{class:'muted',role:'alert'});
   const proofArea=el('div',{},proof.node),noteLabel=el('span',{},'Client message (optional)');
   function refresh(){proofArea.hidden=status.value!=='Completed';noteLabel.textContent=status.value==='Not available'?'Reason for client (required)':'Client message (optional)';error.textContent=''}
   status.onchange=refresh;refresh();
   const f=el('form',{},el('p',{class:'notice'},'Staff workspace · '+j.customer+' · '+j.model),
     el('div',{class:'field'},el('label',{},'Service outcome',status)),
+    el('div',{class:'field'},el('label',{},'Client receipt style',design),btn('✦ Generate receipt look',generateDesign,'generate-button')),
     el('div',{class:'field'},el('label',{},noteLabel,note)),proofArea,error,
     el('p',{class:'muted'},'Issuing creates a client receipt you can print or share on WhatsApp.'),
     el('div',{class:'form-actions'},btn('Cancel',closeModal,'ghost'),el('button',{type:'submit'},'Issue client receipt')));
@@ -294,7 +321,7 @@ function issueOutcome(j){
     const history=j.outcomes||[],entry={number:(j.receiptNumber||'REC-'+j.id.slice(0,8))+'-O'+(history.length+1),
       status:status.value,message:note.value.trim(),date:today(),currency:j.receiptCurrency||state.settings.currency,
       customer:j.customer,model:j.model,service:j.issue,amount:j.labor,deposit:j.deposit||0,business:state.settings.business,
-      photo:status.value==='Completed'?proof.value:''};
+      photo:status.value==='Completed'?proof.value:'',design:design.value};
     const oldStatus=j.status,oldHistory=j.outcomes;
     j.outcomes=[...history,entry];j.status=entry.status==='Completed'?'Ready':entry.status==='Pending'?'Pending':'Not available';
     if(!save()){j.status=oldStatus;j.outcomes=oldHistory;toast('Could not save the receipt. Browser storage may be full.');return}
@@ -309,7 +336,19 @@ function outcomeText(j,o){
   const amount=o.amount??j.labor,deposit=o.deposit??j.deposit??0;
   lines.push('Agreed amount: '+invoiceMoney(amount,o.currency),'Deposit: '+invoiceMoney(deposit,o.currency));
   if(o.status==='Completed')lines.push('Balance: '+invoiceMoney(Math.max(0,amount-deposit),o.currency));
+  if(o.status==='Completed'){const link=serviceRatingLink(o);lines.push('',link?'Rate your completed service (20% to 100%): '+link:'Reply with your service rating by WhatsApp. The business rating number has not been set in Device Desk settings.');}
   return lines.join('\n');
+}
+function serviceRatingLink(o){
+  const shop=whatsappDigits(state.settings.businessWhatsApp);if(!shop)return '';
+  const url=new URL('feedback.html',window.location.href);url.hash=new URLSearchParams({ticket:o.number||'',shop,device:o.model||'',service:o.service||''}).toString();return url.href;
+}
+function recordOutcomeRating(j,o){
+  const value=el('input',{type:'number',min:'0',max:'100',step:'20',required:true,placeholder:'20, 40, 60, 80, or 100'});value.value=o.ratingPercent??'';
+  const note=el('textarea',{maxlength:300,placeholder:'Optional client comment'});note.value=o.ratingNote||'';const error=el('p',{class:'muted',role:'alert'});
+  const form=el('form',{},el('p',{class:'notice'},'When the client replies to the WhatsApp rating request, enter the percentage here to attach it to receipt '+(o.number||'')+'.'),el('div',{class:'field'},el('label',{},'Client rating (%)',value)),el('div',{class:'field'},el('label',{},'Client comment (optional)',note)),error,el('div',{class:'form-actions'},btn('Cancel',closeModal,'ghost'),el('button',{type:'submit'},'Save rating')));
+  form.onsubmit=e=>{e.preventDefault();const rating=Number(value.value);if(!Number.isFinite(rating)||rating<0||rating>100){error.textContent='Enter a percentage from 0 to 100.';return}const before={ratingPercent:o.ratingPercent,ratingNote:o.ratingNote};o.ratingPercent=rating;o.ratingNote=note.value.trim();if(!save()){Object.assign(o,before);error.textContent='Could not save the rating in this browser.';return}closeModal();render();outcomeDetail(j,o);toast('Client rating saved against '+o.number)};
+  openModal('Record client rating',form);
 }
 function outcomeReceiptPng(j,o){
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
@@ -318,6 +357,7 @@ function outcomeReceiptPng(j,o){
   const colors=o.status==='Completed'?{bar:'#246442',badge:'#e5f3e9',badgeText:'#215f3d'}:
     o.status==='Pending'?{bar:'#d5a62e',badge:'#fff3ce',badgeText:'#795a12'}:{bar:'#b33a37',badge:'#fde9e7',badgeText:'#9c2f2c'};
   const statusLabel=o.status==='Not available'?'DECLINED':String(o.status||'PENDING').toUpperCase();
+  const design=promoDesignFor(o.design||'emerald-signature'),brandAccent={emerald:'#42d98a',ocean:'#68b7ff',sunset:'#ff9878',violet:'#c5a0ff',ivory:'#17633f'}[design.palette]||'#42d98a';
   const amount=o.amount??j.labor,deposit=o.deposit??j.deposit??0;
   const details=[
     ['Client',o.customer||j.customer||'—'],['Date issued',o.date||today()],
@@ -338,8 +378,8 @@ function outcomeReceiptPng(j,o){
     ctx.fillStyle='#edf1ee';ctx.fillRect(0,0,width,height);
     const round=(x,y,w,h,r,color)=>{ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=color;ctx.fill()};
     round(36,30,width-72,height-60,30,'#ffffff');
-    round(36,30,width-72,230,30,'#202a29');ctx.fillStyle='#202a29';ctx.fillRect(36,150,width-72,110);
-    ctx.fillStyle='#91bd9c';ctx.font='700 58px Segoe UI, Arial, sans-serif';ctx.fillText('softwaresoft',pad,112);
+    const header=design.palette==='ocean'?'#10243b':design.palette==='sunset'?'#3d2025':design.palette==='violet'?'#2c1c45':design.palette==='ivory'?'#19452f':'#202a29';round(36,30,width-72,230,30,header);ctx.fillStyle=header;ctx.fillRect(36,150,width-72,110);if(design.layout==='editorial'){ctx.fillStyle=brandAccent;ctx.fillRect(36,30,16,height-60)}if(design.layout==='spotlight'){ctx.globalAlpha=.13;ctx.fillStyle=brandAccent;ctx.beginPath();ctx.arc(width-110,150,155,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1}
+    ctx.fillStyle=brandAccent;ctx.font='700 58px Segoe UI, Arial, sans-serif';ctx.fillText('softwaresoft',pad,112);
     ctx.fillStyle='#e4eae5';ctx.font='600 21px Segoe UI, Arial, sans-serif';ctx.fillText('INCORPORATED  |  SYSTEMS',pad,151);
     ctx.fillStyle='#aab5ad';ctx.font='600 20px Segoe UI, Arial, sans-serif';ctx.fillText('DEVICE DESK  ·  SERVICE OUTCOME',pad,213);
     ctx.fillStyle=colors.bar;ctx.fillRect(36,260,width-72,76);ctx.fillStyle=o.status==='Pending'?'#263019':'#ffffff';ctx.font='700 26px Segoe UI, Arial, sans-serif';ctx.fillText(statusLabel,pad,309);
@@ -373,8 +413,7 @@ function downloadOutcomeImage(blob,o){
   document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 async function shareOutcome(j,o,numberOverride){
-  const visibleStatus=o.status==='Not available'?'declined':String(o.status||'service').toLowerCase();
-  const digits=whatsappDigits(j.contact),message='Hello '+(o.customer||j.customer||'')+', your '+visibleStatus+' service outcome receipt '+(o.number||'')+' is attached as an image.';
+  const digits=whatsappDigits(j.contact),message='Hello '+(o.customer||j.customer||'')+',\n\n'+outcomeText(j,o);
   const number=numberOverride||digits;
   if(!number){
     const phone=el('input',{type:'tel',placeholder:'e.g. +237 674 286 312','aria-label':'Client WhatsApp number'});phone.value=j.contact||'';
@@ -383,31 +422,35 @@ async function shareOutcome(j,o,numberOverride){
       el('div',{class:'field'},el('label',{},'Client WhatsApp number',phone)),error,
       el('div',{class:'form-actions'},btn('Back',()=>outcomeDetail(j,o),'ghost'),btn('Continue',()=>{const n=whatsappDigits(phone.value);if(!n){error.textContent='Enter a valid international number.';return}shareOutcome(j,o,n)}))));return;
   }
-  const chatWindow=window.open('about:blank','_blank');
   try{
     const blob=await outcomeReceiptPng(j,o);
+    const file=new File([blob],'soft-outcome-'+(o.number||'receipt')+'.png',{type:'image/png'});
+    if(navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file],text:message,title:'Service outcome receipt'});return}catch(error){if(error?.name==='AbortError')return}}
+    const chatWindow=window.open('about:blank','_blank');
     downloadOutcomeImage(blob,o);
     if(chatWindow)chatWindow.location.href='https://wa.me/'+number+'?text='+encodeURIComponent(message);
-    openModal('Receipt image ready',el('div',{},el('p',{class:'muted'},'The branded receipt image was downloaded. In WhatsApp, attach the PNG from Downloads and send it with the prepared message.'),
+    openModal('Receipt image ready',el('div',{},el('p',{class:'muted'},'The full receipt message is prepared in the client chat and the branded receipt PNG is downloaded. Attach the PNG before sending.'),
       el('div',{class:'form-actions'},btn('Open WhatsApp',()=>{const target='https://wa.me/'+number+'?text='+encodeURIComponent(message);window.open(target,'_blank','noopener,noreferrer')},'subtle'),btn('Close',closeModal,'ghost'))));
-  }catch(error){chatWindow?.close();if(error?.name==='AbortError')return;toast('Could not create the receipt image. '+(error?.message||''))}
+  }catch(error){if(error?.name==='AbortError')return;toast('Could not create the receipt image. '+(error?.message||''))}
 }
 function outcomeDetail(j,o){
   const currency=o.currency||state.settings.currency,amount=o.amount??j.labor,deposit=o.deposit??j.deposit??0;
   const statusClass=o.status==='Completed'?'complete':o.status==='Pending'?'pending':'declined';
-  const sheet=el('section',{class:'outcome-receipt '+statusClass},
+  const design=promoDesignFor(o.design||'emerald-signature'),ratingLink=o.status==='Completed'?serviceRatingLink(o):'';
+  const sheet=el('section',{class:'outcome-receipt '+statusClass,'data-palette':design.palette,'data-layout':design.layout},
     el('header',{class:'outcome-brand'},el('div',{class:'outcome-mark'},'softwaresoft'),el('div',{},el('strong',{},'INCORPORATED  |  SYSTEMS'),el('small',{},'DEVICE DESK · SERVICE OUTCOME'))),
       el('div',{class:'outcome-status-band'},o.status==='Not available'?'DECLINED':String(o.status||'PENDING').toUpperCase()),
       el('div',{class:'outcome-content'},el('div',{class:'outcome-title'},el('div',{},el('h2',{},'Client outcome receipt'),el('p',{},'Service and payment details'))),
         el('div',{class:'outcome-details'},el('div',{},el('small',{},'CLIENT'),el('strong',{},o.customer||j.customer)),el('div',{},el('small',{},'DATE ISSUED'),el('strong',{},o.date||today())),el('div',{},el('small',{},'DEVICE'),el('strong',{},o.model||j.model)),el('div',{},el('small',{},'SERVICE'),el('strong',{},o.service??j.issue??'—')),el('div',{},el('small',{},'RECEIPT NUMBER'),el('strong',{},o.number||'—'))),
       o.message?el('div',{class:'outcome-note'},el('strong',{},o.status==='Not available'?'Reason':'Message'),el('p',{},o.message)):null,
       el('div',{class:'outcome-payment'},el('strong',{},'Payment summary'),el('div',{},el('span',{},'Agreed amount'),el('strong',{},invoiceMoney(amount,currency))),el('div',{},el('span',{},'Deposit received'),el('strong',{},invoiceMoney(deposit,currency))),el('div',{class:'outcome-balance'},el('span',{},'Balance due'),el('strong',{},invoiceMoney(Math.max(0,amount-deposit),currency)))),
+        o.status==='Completed'?el('div',{class:'outcome-rating'},el('strong',{},o.ratingPercent!=null?'Client rating · '+o.ratingPercent+'%':'Rate your service'),o.ratingNote?el('p',{},o.ratingNote):null,ratingLink?el('a',{href:ratingLink,target:'_blank',rel:'noopener'},'Open client rating page'):el('p',{class:'muted'},'Set the business WhatsApp number in Settings to enable the client rating link.')):null,
         o.photo?el('div',{class:'outcome-photo-wrap'},el('strong',{},'COMPLETED DEVICE · PHOTO'),el('img',{class:'receipt-photo',src:o.photo,alt:'Completed device'})):null,
         el('footer',{},el('strong',{},'softwaresoft · INCORPORATED | SYSTEMS'),el('span',{},'Smart Solutions, Seamless Systems.'))));
   openModal('Client outcome receipt',el('div',{},sheet,el('div',{class:'form-actions'},
-    btn('Send image on WhatsApp',()=>shareOutcome(j,o)),btn('Download receipt image',async()=>{try{downloadOutcomeImage(await outcomeReceiptPng(j,o),o)}catch{toast('Could not create the receipt image.')}},'ghost'),btn('Print / PDF',()=>window.print(),'ghost'),
+    btn('Share receipt + message',()=>shareOutcome(j,o)),btn('✦ Generate receipt look',()=>{o.design=randomPromoDesign(o.design||design.id).id;if(save()){render();outcomeDetail(j,o);toast('Fresh receipt design generated')}},'generate-button'),o.status==='Completed'?btn(o.ratingPercent!=null?'Update client rating':'Record client rating',()=>recordOutcomeRating(j,o),'ghost'):null,btn('Download receipt image',async()=>{try{downloadOutcomeImage(await outcomeReceiptPng(j,o),o)}catch{toast('Could not create the receipt image.')}},'ghost'),btn('Print / PDF',()=>window.print(),'ghost'),
     o.photo?btn('Share / save photo',()=>sharePhoto(o.photo,'completed-'+o.number),'ghost'):null,
-    btn('Staff controls',()=>issueOutcome(j),'ghost')),el('p',{class:'muted outcome-share-hint'},'WhatsApp shares a short message with the branded receipt as a PNG image. On this PC, attach the downloaded image in WhatsApp before sending.')));
+    btn('Staff controls',()=>issueOutcome(j),'ghost')),el('p',{class:'muted outcome-share-hint'},'On phones that support file sharing, the receipt PNG and full message open together in the share sheet. On PCs, the complete message is prepared and the PNG downloads for attachment.')));
 }
 function jobTable(jobs){return table(['Device','Customer','Status','Received',''],jobs.map(j=>[
   j.model,j.customer,badge(j.status),j.date,el('div',{class:'row-actions'},btn('Intake receipt',()=>receiptDetail(j),'ghost'),
@@ -420,18 +463,35 @@ function jobsView(){
   q.oninput=draw;s.onchange=draw;draw();
   return el('div',{},heading('Repair jobs','Track devices from intake to collection.',btn('+ New repair job',()=>jobForm())),panel('Job register',el('div',{},el('div',{class:'toolbar'},q,s),list)));
 }
+const promoDesigns=[
+  {id:'emerald-signature',name:'Emerald signature',layout:'signature',palette:'emerald'},
+  {id:'emerald-spotlight',name:'Emerald spotlight',layout:'spotlight',palette:'emerald'},
+  {id:'emerald-editorial',name:'Emerald editorial',layout:'editorial',palette:'emerald'},
+  {id:'ocean-signature',name:'Ocean glass',layout:'signature',palette:'ocean'},
+  {id:'ocean-spotlight',name:'Blue tech spotlight',layout:'spotlight',palette:'ocean'},
+  {id:'coral-editorial',name:'Coral service alert',layout:'editorial',palette:'sunset'},
+  {id:'coral-signature',name:'Warm premium',layout:'signature',palette:'sunset'},
+  {id:'violet-spotlight',name:'Violet pulse',layout:'spotlight',palette:'violet'},
+  {id:'violet-editorial',name:'Royal editorial',layout:'editorial',palette:'violet'},
+  {id:'ivory-editorial',name:'Clean studio',layout:'editorial',palette:'ivory'}
+];
+function randomPromoDesign(except=''){
+  const options=promoDesigns.filter(x=>x.id!==except);return options[Math.floor(Math.random()*options.length)]||promoDesigns[0];
+}
+function promoDesignFor(value){return promoDesigns.find(x=>x.id===value)||promoDesigns.find(x=>x.layout===value?.layout&&x.palette===value?.palette)||promoDesigns[0]}
 function promoCardCanvas(p,deviceImage){
   const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1920;
   const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas is unavailable');
   const palettes={emerald:{bg:['#0c2118','#163b28','#0c1711'],surface:'#1b3024',accent:'#42d98a',secondary:'#205739',text:'#f3fbf5',muted:'#b7d2bf',frame:'#4fe39a',screen:'#15261b'},ocean:{bg:['#08182b','#12375d','#0c1728'],surface:'#142a43',accent:'#68b7ff',secondary:'#245a8a',text:'#f3f8ff',muted:'#b8d0e8',frame:'#80c3ff',screen:'#10233b'},sunset:{bg:['#28171b','#542d31','#211518'],surface:'#3a2527',accent:'#ff9878',secondary:'#8f4141',text:'#fff7f2',muted:'#e7c4bb',frame:'#ffad8d',screen:'#2e1e21'},violet:{bg:['#1c1230','#39225a','#171124'],surface:'#302044',accent:'#c5a0ff',secondary:'#6944a0',text:'#fbf7ff',muted:'#d2c2e8',frame:'#d0b0ff',screen:'#261b37'},ivory:{bg:['#f6f1e4','#e8dfca','#f9f7f0'],surface:'#fffdf7',accent:'#17633f',secondary:'#dce9dd',text:'#19291f',muted:'#5b6b60',frame:'#25764d',screen:'#e9f1e9'}};
-  const theme=palettes[p.palette]||palettes.emerald,layout=p.layout||'signature';
+  const design=promoDesignFor(p.design||p),layout=p.layout||design.layout,palette=p.palette||design.palette;
+  const theme=palettes[palette]||palettes.emerald;
   const bg=ctx.createLinearGradient(0,0,1080,1920);bg.addColorStop(0,theme.bg[0]);bg.addColorStop(.5,theme.bg[1]);bg.addColorStop(1,theme.bg[2]);ctx.fillStyle=bg;ctx.fillRect(0,0,1080,1920);
   ctx.fillStyle=theme.accent;ctx.globalAlpha=layout==='spotlight' ? .22 : .12;ctx.beginPath();ctx.arc(layout==='editorial'?100:930,layout==='spotlight'?930:330,layout==='spotlight'?510:390,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
   const round=(x,y,w,h,r,color)=>{ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()};
   round(70,70,940,1780,52,theme.surface);
   if(layout==='editorial')round(112,118,12,1620,6,theme.accent);
   const markX=layout==='editorial'?154:112;
-  round(markX,118,100,100,28,theme.accent);ctx.fillStyle=p.palette==='ivory'?'#fffdf7':'#102219';ctx.font='800 63px Segoe UI,Arial';ctx.textAlign='center';ctx.fillText('S',markX+50,190);
+  round(markX,118,100,100,28,theme.accent);ctx.fillStyle=palette==='ivory'?'#fffdf7':'#102219';ctx.font='800 63px Segoe UI,Arial';ctx.textAlign='center';ctx.fillText('S',markX+50,190);
   ctx.textAlign='left';ctx.fillStyle=theme.text;ctx.font='700 34px Segoe UI,Arial';ctx.fillText((state.settings.business||'softwaresoft').toUpperCase(),markX+128,160);
   ctx.fillStyle=theme.muted;ctx.font='500 20px Segoe UI,Arial';ctx.fillText('INCORPORATED  |  SYSTEMS',markX+128,195);
   round(markX,270,225,48,24,theme.secondary);ctx.fillStyle=theme.text;ctx.font='700 19px Segoe UI,Arial';ctx.fillText('SERVICE UPDATE',markX+24,301);
@@ -449,7 +509,7 @@ function promoCardCanvas(p,deviceImage){
   ctx.fillStyle=theme.text;ctx.font='500 32px Segoe UI,Arial';const desc=(p.description||'Professional service. Contact us for details.').trim().split(/\s+/);line='';lines=[];
   for(const word of desc){const next=line?line+' '+word:word;if(ctx.measureText(next).width>830&&line){lines.push(line);line=word}else line=next}if(line)lines.push(line);
   y=1460;for(const item of lines.slice(0,4)){ctx.fillText(item,112,y);y+=46}
-  round(112,1690,856,82,18,theme.accent);ctx.fillStyle=p.palette==='ivory'?'#fffdf7':'#102219';ctx.font='750 25px Segoe UI,Arial';ctx.textAlign='center';ctx.fillText((p.cta||'MESSAGE US ON WHATSAPP').toUpperCase().slice(0,48),540,1742);ctx.textAlign='left';
+  round(112,1690,856,82,18,theme.accent);ctx.fillStyle=palette==='ivory'?'#fffdf7':'#102219';ctx.font='750 25px Segoe UI,Arial';ctx.textAlign='center';ctx.fillText((p.cta||'MESSAGE US ON WHATSAPP').toUpperCase().slice(0,48),540,1742);ctx.textAlign='left';
   ctx.fillStyle=theme.muted;ctx.font='500 17px Segoe UI,Arial';ctx.fillText('Customer-authorized services only',112,1818);ctx.fillText('Smart Solutions, Seamless Systems.',112,1848);
   if(p.imageCredit){ctx.font='400 12px Segoe UI,Arial';ctx.fillText(('Image credit: '+p.imageCredit).slice(0,115),112,1880)}
   return canvas;
@@ -507,23 +567,22 @@ function promoFallbackImage(label='Phone'){
   return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
 }
 function promoForm(existing){
-  const p=existing||{title:'',device:'',description:'',cta:'MESSAGE US ON WHATSAPP',imageUrl:'',imageData:'',layout:'signature',palette:'emerald'};
+  const p=existing||{title:'',device:'',description:'',cta:'MESSAGE US ON WHATSAPP',imageUrl:'',imageData:'',layout:'signature',palette:'emerald',design:'emerald-signature'};
   let selected=p.imageData||p.imageUrl||'',imageCredit=p.imageCredit||'';let imageBusy=false;
   const title=el('input',{value:p.title,placeholder:'e.g. FRP service now available',maxlength:80}),device=el('input',{value:p.device,placeholder:'Search any brand or model',list:'promo-device-options',maxlength:90});
   const suggestions=el('datalist',{id:'promo-device-options'});const desc=el('textarea',{placeholder:'Add a short description for your clients',maxlength:240});desc.value=p.description||'';
   const cta=el('input',{value:p.cta||'MESSAGE US ON WHATSAPP',maxlength:48});
-  const layout=el('select',{},...[['signature','Signature'],['spotlight','Spotlight'],['editorial','Editorial']].map(([value,label])=>el('option',{value},label)));layout.value=p.layout||'signature';
-  const palette=el('select',{},...[['emerald','Premium emerald'],['ocean','Ocean blue'],['sunset','Sunset coral'],['violet','Royal violet'],['ivory','Ivory green']].map(([value,label])=>el('option',{value},label)));palette.value=p.palette||'emerald';
+  const designSelect=el('select',{},...promoDesigns.map(x=>el('option',{value:x.id},x.name)));const selectedDesign=promoDesignFor(p);designSelect.value=p.design||selectedDesign.id;
   const imageInput=el('input',{type:'file',accept:'image/*'}),preview=el('div',{class:'promo-preview'}),resultBox=el('div',{class:'promo-search-area'}),error=el('p',{class:'muted',role:'alert'});
   let searchTimer;
   function updateSuggestions(){clearTimeout(searchTimer);searchTimer=setTimeout(()=>{const q=device.value.trim().toLowerCase();suggestions.replaceChildren(...(q?catalog.filter(x=>[x.brand,x.model,x.code].join(' ').toLowerCase().includes(q)).slice(0,12).map(x=>el('option',{value:x.brand+' '+x.model+(x.code?' ('+x.code+')':'')})):[]));},100)}
-  function drawPreview(){const pane=el('div',{class:'promo-art','data-layout':layout.value,'data-palette':palette.value});if(selected){const img=el('img',{src:selected,alt:'Selected device for promotion'});img.onerror=()=>{selected=promoFallbackImage(device.value||'Phone');imageCredit='Original softwaresoft device illustration';drawPreview()};pane.append(img)}else pane.append(el('div',{class:'promo-phone-placeholder'},el('span',{},'S'),el('strong',{},device.value||'Your device')));
+  function drawPreview(){const design=promoDesignFor(designSelect.value);const pane=el('div',{class:'promo-art','data-layout':design.layout,'data-palette':design.palette});if(selected){const img=el('img',{src:selected,alt:'Selected device for promotion'});img.onerror=()=>{selected=promoFallbackImage(device.value||'Phone');imageCredit='Original softwaresoft device illustration';drawPreview()};pane.append(img)}else pane.append(el('div',{class:'promo-phone-placeholder'},el('span',{},'S'),el('strong',{},device.value||'Your device')));
     pane.append(el('div',{class:'promo-art-copy'},el('small',{},(state.settings.business||'softwaresoft')+' · SERVICE UPDATE'),el('h2',{},title.value||'Your new service'),el('strong',{},device.value||'All phone models'),el('p',{},desc.value||'Add a short message for your clients.'),el('span',{},cta.value||'MESSAGE US ON WHATSAPP'),el('small',{},'Customer-authorized services only'),imageCredit?el('small',{},'Image credit: '+imageCredit):null));preview.replaceChildren(pane)}
-  [title,device,desc,cta].forEach(x=>x.addEventListener('input',()=>{if(x===device)updateSuggestions();drawPreview()}));[layout,palette].forEach(x=>x.addEventListener('change',drawPreview));
+  [title,device,desc,cta].forEach(x=>x.addEventListener('input',()=>{if(x===device)updateSuggestions();drawPreview()}));designSelect.addEventListener('change',drawPreview);
   imageInput.onchange=async()=>{const f=imageInput.files?.[0];if(!f)return;imageBusy=true;error.textContent='Loading image…';try{if(!f.type.startsWith('image/')||f.size>12*1024*1024)throw Error('Choose an image under 12 MB.');selected=await resizePhoto(f);imageCredit='';error.textContent='Uploaded image selected.';drawPreview()}catch(e){error.textContent=e.message||'Could not read the image.'}finally{imageBusy=false;imageInput.value=''}};
   function chooseImage(url,name,credit){selected=url;imageCredit=credit||name;error.textContent='Commons image selected. Credit will be included in the exported promo.';drawPreview()}
   function loadSearch(query=device.value){resultBox.replaceChildren(promoImageSearch(query,chooseImage))}
-  const generate=()=>{const layouts=['signature','spotlight','editorial'],palettes=['emerald','ocean','sunset','violet','ivory'];const old=layout.value+'|'+palette.value;let next;do{next=layouts[Math.floor(Math.random()*layouts.length)]+'|'+palettes[Math.floor(Math.random()*palettes.length)]}while(next===old);[layout.value,palette.value]=next.split('|');drawPreview();toast('Fresh promo design generated')};
+  const generate=()=>{designSelect.value=randomPromoDesign(designSelect.value).id;drawPreview();toast('Fresh promo design generated')};
   const brandShortcuts=el('div',{class:'promo-brand-shortcuts'},...promoImageBrands.map(([label])=>btn(label,()=>loadSearch(label+' smartphone'),'ghost')));
   drawPreview();
   const editor=el('div',{class:'promo-editor'},el('div',{class:'fields'},
@@ -531,14 +590,13 @@ function promoForm(existing){
     el('div',{class:'field'},el('label',{},'Phone brand or model',device),suggestions),
     el('div',{class:'field full'},el('label',{},'Client message',desc)),
     el('div',{class:'field full'},el('label',{},'Button text',cta)),
-    el('div',{class:'field'},el('label',{},'Design style',layout)),
-    el('div',{class:'field'},el('label',{},'Color theme',palette)),
+    el('div',{class:'field full'},el('label',{},'Design style · 10 curated themes',designSelect)),
     el('div',{class:'field full promo-image-control'},el('strong',{},'Device photos · model and brand image library'),btn('Search model + brand photos',loadSearch,'ghost'),el('label',{},'Upload your own phone image',imageInput),brandShortcuts,resultBox)),error,
     el('div',{class:'promo-preview-wrap'},el('div',{class:'promo-preview-heading'},el('h3',{},'Preview · WhatsApp Status'),btn('✦ Generate design',generate,'generate-button')),preview),
     el('div',{class:'form-actions'},btn('Cancel',()=>{promoEditing=null;promoEditorOpen=false;render()},'ghost'),btn(existing?'Save changes':'Save promo',()=>{
       if(imageBusy){error.textContent='Wait for the image to finish loading.';return}
       if(!title.value.trim()){error.textContent='Enter a service headline.';return}
-      const record={...p,id:existing?.id||uid(),title:title.value.trim(),device:device.value.trim()||'All phone models',description:desc.value.trim(),cta:cta.value.trim()||'MESSAGE US ON WHATSAPP',layout:layout.value,palette:palette.value,imageData:selected.startsWith('data:image/')?selected:'',imageUrl:selected.startsWith('http')?selected:'',imageCredit,updatedAt:today()};
+      const design=promoDesignFor(designSelect.value);const record={...p,id:existing?.id||uid(),title:title.value.trim(),device:device.value.trim()||'All phone models',description:desc.value.trim(),cta:cta.value.trim()||'MESSAGE US ON WHATSAPP',design:design.id,layout:design.layout,palette:design.palette,imageData:selected.startsWith('data:image/')?selected:'',imageUrl:selected.startsWith('http')?selected:'',imageCredit,updatedAt:today()};
       const previous=state.promos;
       if(existing)state.promos=state.promos.map(x=>x.id===existing.id?record:x);else state.promos.push(record);
       if(save()){promoEditing=null;promoEditorOpen=false;render();toast('Service promo saved')}
@@ -552,8 +610,10 @@ function promoDownload(p){
   const img=new Image();img.crossOrigin='anonymous';img.onload=()=>finish(img);img.onerror=()=>{toast('The selected image could not be loaded for download. Choose or upload another one.');finish(null)};img.src=p.imageData||p.imageUrl;
 }
 async function promoShare(p){
-  if(p.imageData||!p.imageUrl){try{const canvas=promoCardCanvas(p,p.imageData?await new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=reject;img.src=p.imageData}):null);const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));if(blob&&navigator.canShare?.({files:[new File([blob],'softwaresoft-service.png',{type:'image/png'})]})){await navigator.share({files:[new File([blob],'softwaresoft-service.png',{type:'image/png'})],text:p.title});return}}catch(e){if(e.name==='AbortError')return}}
-  promoDownload(p);window.open('https://wa.me/?text='+encodeURIComponent(p.title+' — '+p.device),'_blank','noopener,noreferrer');toast('Promo image downloaded. Attach it in WhatsApp to share.');
+  const message=[p.title,p.device,p.description,p.cta||'MESSAGE US ON WHATSAPP'].filter(Boolean).join('\n');
+  let blob=null;try{let image=null;if(p.imageData||p.imageUrl)image=await new Promise(resolve=>{const img=new Image();img.crossOrigin='anonymous';img.onload=()=>resolve(img);img.onerror=()=>resolve(null);img.src=p.imageData||p.imageUrl});blob=await new Promise(resolve=>promoCardCanvas(p,image).toBlob(resolve,'image/png'))}catch{}
+  if(blob){const file=new File([blob],'softwaresoft-service.png',{type:'image/png'});if(navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file],text:message,title:p.title||'Service announcement'});return}catch(e){if(e.name==='AbortError')return}}const url=URL.createObjectURL(blob),link=el('a',{href:url,download:'softwaresoft-service-'+(p.device||'phone').replace(/[^a-z0-9]+/gi,'-').toLowerCase()+'.png'});document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}else promoDownload(p);
+  window.open('https://wa.me/?text='+encodeURIComponent(message),'_blank','noopener,noreferrer');toast('The WhatsApp message includes your promo details. Attach the downloaded branded PNG before sending.');
 }
 function promosView(){
   if(promoEditorOpen)return el('div',{},heading(promoEditing?'Edit service promo':'New service promo','Build a branded image for WhatsApp Status and client chats.'),promoForm(promoEditing));
@@ -683,10 +743,11 @@ function downloadBackup(){
 }
 function settingsView(){
   const settingsForm=el('form',{},el('div',{class:'fields'},field('Business name','business',state.settings.business,'text',{required:true}),
+    field('Business WhatsApp for client ratings','businessWhatsApp',state.settings.businessWhatsApp||'','tel',{placeholder:'International format, e.g. +237 6xx xxx xxx'}),
     field('Currency','currency',state.settings.currency,'select',{options:['XAF','XOF','USD','EUR','GBP','NGN']}),
     field('Appearance','theme',state.settings.theme||'dark','select',{options:[{value:'dark',label:'Classic dark'},{value:'light',label:'Light'}]})),
-    el('div',{class:'form-actions'},el('button',{type:'submit'},'Save settings')));
-  settingsForm.onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(settingsForm));state.settings={...state.settings,business:d.business,currency:d.currency,theme:d.theme};applyTheme();if(save())toast('Settings saved');render()};
+    el('p',{class:'muted'},'Completed receipts include a client rating link when this WhatsApp number is set. Ratings return by WhatsApp; staff can then record the percentage on the receipt.'),el('div',{class:'form-actions'},el('button',{type:'submit'},'Save settings')));
+  settingsForm.onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(settingsForm));if(d.businessWhatsApp&&!whatsappDigits(d.businessWhatsApp)){toast('Enter a valid business WhatsApp number with country code');return}state.settings={...state.settings,business:d.business,businessWhatsApp:d.businessWhatsApp||'',currency:d.currency,theme:d.theme};applyTheme();if(save())toast('Settings saved');render()};
   return el('div',{class:'settings-grid'},heading('Settings','Manage your workspace and backups.'),
     panel('Business details',settingsForm),panel('Backup and restore',el('div',{},el('p',{class:'lead'},'Backups contain customer and business records. Keep them in a private location. Restoring replaces this browser’s workspace.'),
       el('div',{class:'form-actions'},btn('Export backup',downloadBackup,'ghost'),btn('Restore backup',()=>$('restoreInput').click())))));

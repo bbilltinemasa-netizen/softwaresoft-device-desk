@@ -40,7 +40,7 @@ const storage=new Map();
 const localStorage={getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,String(value))};
 const commonsQueries=[];
 let commonsNoResults=false;
-const context={document,window:{DEVICE_CATALOG:[]},Node:FakeNode,FormData:FakeFormData,localStorage,
+const context={document,window:{DEVICE_CATALOG:[],location:{href:'https://example.test/softwaresoft-device-desk/index.html'}},location:{href:'https://example.test/softwaresoft-device-desk/index.html'},Node:FakeNode,FormData:FakeFormData,localStorage,
   fetch:async url=>{if(String(url).includes('commons.wikimedia.org'))commonsQueries.push(String(url));return {ok:true,json:async()=>String(url).includes('commons.wikimedia.org')?(commonsNoResults?{}:{query:{pages:{1:{title:'File:Samsung Galaxy S24 test phone.jpg',imageinfo:[{thumburl:'https://images.example/test.jpg',extmetadata:{Artist:{value:'Test photographer'},LicenseShortName:{value:'CC BY'}}}]},2:{title:'File:Unrelated landscape.jpg',imageinfo:[{thumburl:'https://images.example/unrelated.jpg',extmetadata:{}}]}}}}):{releases:[{platform:'iOS',version:'test',build:'1'}],checkedAt:new Date().toISOString()}}},
   setInterval:()=>0,setTimeout:()=>0,clearTimeout(){},console,URL,URLSearchParams,Blob,Intl,Date,Math,JSON,Number,String,Array,Object,Set,Map,
   confirm:()=>true,navigator:{},
@@ -53,6 +53,7 @@ const button=(root,label)=>all(root).find(n=>n.tagName==='BUTTON'&&n.textContent
 const nav=button(ids.get('nav'),'Service promos');assert.ok(nav,'Service promos navigation is present');nav.click();
 const create=button(ids.get('main'),'+ New service promo');assert.ok(create,'New service promo button is present');create.click();
 assert.match(ids.get('main').textContent,/New service promo/,'create click opens the full editor page');
+assert.ok(all(ids.get('main')).some(n=>n.tagName==='SELECT'&&n.children.length===10),'ten curated promotion designs are available');
 for(const brand of ['Apple','Samsung','Motorola / Moto','LG','Tecno','Infinix','Huawei','Xiaomi / Redmi','Nokia'])assert.ok(button(ids.get('main'),brand),'brand image shortcut is available: '+brand);
 const generate=button(ids.get('main'),'✦ Generate design');assert.ok(generate,'generate design button is present');generate.click();
 const preview=all(ids.get('main')).find(n=>n.className==='promo-art');assert.ok(preview,'promo preview is rendered');assert.ok(['signature','spotlight','editorial'].includes(preview.attrs['data-layout']),'generated design picks a supported layout');assert.ok(['emerald','ocean','sunset','violet','ivory'].includes(preview.attrs['data-palette']),'generated design picks a supported color theme');
@@ -92,8 +93,11 @@ assert.ok(theme,'appearance selector is present in Settings');theme.value='light
 const settings=all(ids.get('main')).find(n=>n.tagName==='FORM');settings.onsubmit({preventDefault(){}});
 assert.equal(document.documentElement.dataset.theme,'light','saving Settings applies light appearance');
 assert.equal(JSON.parse(storage.get('softwaresoft.deviceDesk.v1')).settings.theme,'light','light appearance persists in browser storage');
+const shop=all(ids.get('main')).find(n=>n.tagName==='INPUT'&&n.name==='businessWhatsApp');assert.ok(shop,'business WhatsApp rating destination is configurable');shop.value='+237 674 286 312';const settingsForm=all(ids.get('main')).find(n=>n.tagName==='FORM');settingsForm.onsubmit({preventDefault(){}});
+const ratingLink=context.serviceRatingLink({number:'REC-TEST-O1',model:'Pixel 8',service:'FRP'});assert.match(ratingLink,/feedback\.html#.*shop=237674286312/,'completed receipt creates a WhatsApp rating link for the configured business');
+const feedbackSource=fs.readFileSync('feedback.html','utf8');assert.match(feedbackSource,/\[20,40,60,80,100\]/,'client rating page offers 20 to 100 percent');assert.match(feedbackSource,/wa\.me\//,'client rating returns to the shop WhatsApp');
 const dark=all(ids.get('main')).find(n=>n.tagName==='SELECT'&&n.name==='theme');dark.value='dark';
 all(ids.get('main')).find(n=>n.tagName==='FORM').onsubmit({preventDefault(){}});
 assert.equal(document.documentElement.dataset.theme,'dark','classic dark appearance can be restored');
-console.log('PASS promo open, save, edit, cancel; model + brand image search and credit; light setting, apply, persist');
+console.log('PASS promo open, save, edit, cancel; 10 generated design presets; model + brand image search; business WhatsApp rating link; light setting and persistence');
 })().catch(error=>{console.error(error);process.exitCode=1});
