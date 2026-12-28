@@ -423,30 +423,34 @@ function jobsView(){
 function promoCardCanvas(p,deviceImage){
   const canvas=document.createElement('canvas');canvas.width=1080;canvas.height=1920;
   const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas is unavailable');
-  const bg=ctx.createLinearGradient(0,0,1080,1920);bg.addColorStop(0,'#17201e');bg.addColorStop(.5,'#26332e');bg.addColorStop(1,'#111817');ctx.fillStyle=bg;ctx.fillRect(0,0,1080,1920);
-  ctx.fillStyle='#42d98a';ctx.globalAlpha=.14;ctx.beginPath();ctx.arc(930,330,390,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
+  const palettes={emerald:{bg:['#0c2118','#163b28','#0c1711'],surface:'#1b3024',accent:'#42d98a',secondary:'#205739',text:'#f3fbf5',muted:'#b7d2bf',frame:'#4fe39a',screen:'#15261b'},ocean:{bg:['#08182b','#12375d','#0c1728'],surface:'#142a43',accent:'#68b7ff',secondary:'#245a8a',text:'#f3f8ff',muted:'#b8d0e8',frame:'#80c3ff',screen:'#10233b'},sunset:{bg:['#28171b','#542d31','#211518'],surface:'#3a2527',accent:'#ff9878',secondary:'#8f4141',text:'#fff7f2',muted:'#e7c4bb',frame:'#ffad8d',screen:'#2e1e21'},violet:{bg:['#1c1230','#39225a','#171124'],surface:'#302044',accent:'#c5a0ff',secondary:'#6944a0',text:'#fbf7ff',muted:'#d2c2e8',frame:'#d0b0ff',screen:'#261b37'},ivory:{bg:['#f6f1e4','#e8dfca','#f9f7f0'],surface:'#fffdf7',accent:'#17633f',secondary:'#dce9dd',text:'#19291f',muted:'#5b6b60',frame:'#25764d',screen:'#e9f1e9'}};
+  const theme=palettes[p.palette]||palettes.emerald,layout=p.layout||'signature';
+  const bg=ctx.createLinearGradient(0,0,1080,1920);bg.addColorStop(0,theme.bg[0]);bg.addColorStop(.5,theme.bg[1]);bg.addColorStop(1,theme.bg[2]);ctx.fillStyle=bg;ctx.fillRect(0,0,1080,1920);
+  ctx.fillStyle=theme.accent;ctx.globalAlpha=layout==='spotlight' ? .22 : .12;ctx.beginPath();ctx.arc(layout==='editorial'?100:930,layout==='spotlight'?930:330,layout==='spotlight'?510:390,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
   const round=(x,y,w,h,r,color)=>{ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()};
-  round(70,70,940,1780,52,'#202b28');
-  round(112,118,100,100,28,'#42d98a');ctx.fillStyle='#17231e';ctx.font='800 63px Segoe UI,Arial';ctx.textAlign='center';ctx.fillText('S',162,190);
-  ctx.textAlign='left';ctx.fillStyle='#eff5f0';ctx.font='700 34px Segoe UI,Arial';ctx.fillText((state.settings.business||'softwaresoft').toUpperCase(),240,160);
-  ctx.fillStyle='#a8bbb0';ctx.font='500 20px Segoe UI,Arial';ctx.fillText('INCORPORATED  |  SYSTEMS',240,195);
-  round(112,270,225,48,24,'#205739');ctx.fillStyle='#d4efdb';ctx.font='700 19px Segoe UI,Arial';ctx.fillText('SERVICE UPDATE',136,301);
-  ctx.fillStyle='#f5f7f5';ctx.font='800 68px Segoe UI,Arial';const words=(p.title||'NEW SERVICE').trim().split(/\s+/);let line='',lines=[],max=850;
+  round(70,70,940,1780,52,theme.surface);
+  if(layout==='editorial')round(112,118,12,1620,6,theme.accent);
+  const markX=layout==='editorial'?154:112;
+  round(markX,118,100,100,28,theme.accent);ctx.fillStyle=p.palette==='ivory'?'#fffdf7':'#102219';ctx.font='800 63px Segoe UI,Arial';ctx.textAlign='center';ctx.fillText('S',markX+50,190);
+  ctx.textAlign='left';ctx.fillStyle=theme.text;ctx.font='700 34px Segoe UI,Arial';ctx.fillText((state.settings.business||'softwaresoft').toUpperCase(),markX+128,160);
+  ctx.fillStyle=theme.muted;ctx.font='500 20px Segoe UI,Arial';ctx.fillText('INCORPORATED  |  SYSTEMS',markX+128,195);
+  round(markX,270,225,48,24,theme.secondary);ctx.fillStyle=theme.text;ctx.font='700 19px Segoe UI,Arial';ctx.fillText('SERVICE UPDATE',markX+24,301);
+  ctx.fillStyle=theme.text;ctx.font=layout==='editorial'?'800 62px Segoe UI,Arial':'800 68px Segoe UI,Arial';const words=(p.title||'NEW SERVICE').trim().split(/\s+/);let line='',lines=[],max=layout==='editorial'?800:850;
   for(const word of words){const next=line?line+' '+word:word;if(ctx.measureText(next).width>max&&line){lines.push(line);line=word}else line=next}if(line)lines.push(line);
-  let y=420;for(const item of lines.slice(0,3)){ctx.fillText(item,112,y);y+=82}
-  round(112,690,856,610,36,'#18211f');
+  let y=layout==='spotlight'?400:420;ctx.textAlign=layout==='spotlight'?'center':'left';for(const item of lines.slice(0,3)){ctx.fillText(item,layout==='spotlight'?540:markX,y);y+=82}ctx.textAlign='left';
+  round(112,690,856,610,layout==='spotlight'?80:36,theme.bg[0]);
   if(deviceImage){try{const ratio=Math.min(680/deviceImage.width,520/deviceImage.height),w=deviceImage.width*ratio,h=deviceImage.height*ratio;ctx.drawImage(deviceImage,540-w/2,735+(520-h)/2,w,h)}catch{}}
   else{
-    const phoneX=393,phoneY=738,phoneW=294,phoneH=512;round(phoneX,phoneY,phoneW,phoneH,40,'#53645a');round(phoneX+13,phoneY+13,phoneW-26,phoneH-26,32,'#111816');
-    round(phoneX+27,phoneY+34,phoneW-54,phoneH-68,24,'#27332d');round(phoneX+97,phoneY+19,100,11,7,'#75857a');
-    ctx.fillStyle='#42d98a';ctx.font='700 23px Segoe UI,Arial';ctx.textAlign='center';ctx.fillText((p.device||'YOUR DEVICE').slice(0,28),540,1000);ctx.textAlign='left';
+    const phoneX=393,phoneY=738,phoneW=294,phoneH=512;round(phoneX,phoneY,phoneW,phoneH,40,theme.frame);round(phoneX+13,phoneY+13,phoneW-26,phoneH-26,32,theme.screen);
+    round(phoneX+27,phoneY+34,phoneW-54,phoneH-68,24,theme.surface);round(phoneX+97,phoneY+19,100,11,7,theme.muted);
+    ctx.fillStyle=theme.accent;ctx.font='700 23px Segoe UI,Arial';ctx.textAlign='center';ctx.fillText((p.device||'YOUR DEVICE').slice(0,28),540,1000);ctx.textAlign='left';
   }
-  ctx.fillStyle='#42d98a';ctx.font='650 27px Segoe UI,Arial';ctx.fillText((p.device||'All phone models').toUpperCase().slice(0,54),112,1390);
-  ctx.fillStyle='#e4ebe5';ctx.font='500 32px Segoe UI,Arial';const desc=(p.description||'Professional service. Contact us for details.').trim().split(/\s+/);line='';lines=[];
+  ctx.fillStyle=theme.accent;ctx.font='650 27px Segoe UI,Arial';ctx.fillText((p.device||'All phone models').toUpperCase().slice(0,54),112,1390);
+  ctx.fillStyle=theme.text;ctx.font='500 32px Segoe UI,Arial';const desc=(p.description||'Professional service. Contact us for details.').trim().split(/\s+/);line='';lines=[];
   for(const word of desc){const next=line?line+' '+word:word;if(ctx.measureText(next).width>830&&line){lines.push(line);line=word}else line=next}if(line)lines.push(line);
   y=1460;for(const item of lines.slice(0,4)){ctx.fillText(item,112,y);y+=46}
-  round(112,1690,856,82,18,'#42d98a');ctx.fillStyle='#17231e';ctx.font='750 25px Segoe UI,Arial';ctx.textAlign='center';ctx.fillText((p.cta||'MESSAGE US ON WHATSAPP').toUpperCase().slice(0,48),540,1742);ctx.textAlign='left';
-  ctx.fillStyle='#a8bbb0';ctx.font='500 17px Segoe UI,Arial';ctx.fillText('Customer-authorized services only',112,1818);ctx.fillText('Smart Solutions, Seamless Systems.',112,1848);
+  round(112,1690,856,82,18,theme.accent);ctx.fillStyle=p.palette==='ivory'?'#fffdf7':'#102219';ctx.font='750 25px Segoe UI,Arial';ctx.textAlign='center';ctx.fillText((p.cta||'MESSAGE US ON WHATSAPP').toUpperCase().slice(0,48),540,1742);ctx.textAlign='left';
+  ctx.fillStyle=theme.muted;ctx.font='500 17px Segoe UI,Arial';ctx.fillText('Customer-authorized services only',112,1818);ctx.fillText('Smart Solutions, Seamless Systems.',112,1848);
   if(p.imageCredit){ctx.font='400 12px Segoe UI,Arial';ctx.fillText(('Image credit: '+p.imageCredit).slice(0,115),112,1880)}
   return canvas;
 }
@@ -503,20 +507,23 @@ function promoFallbackImage(label='Phone'){
   return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
 }
 function promoForm(existing){
-  const p=existing||{title:'',device:'',description:'',cta:'MESSAGE US ON WHATSAPP',imageUrl:'',imageData:''};
+  const p=existing||{title:'',device:'',description:'',cta:'MESSAGE US ON WHATSAPP',imageUrl:'',imageData:'',layout:'signature',palette:'emerald'};
   let selected=p.imageData||p.imageUrl||'',imageCredit=p.imageCredit||'';let imageBusy=false;
   const title=el('input',{value:p.title,placeholder:'e.g. FRP service now available',maxlength:80}),device=el('input',{value:p.device,placeholder:'Search any brand or model',list:'promo-device-options',maxlength:90});
   const suggestions=el('datalist',{id:'promo-device-options'});const desc=el('textarea',{placeholder:'Add a short description for your clients',maxlength:240});desc.value=p.description||'';
   const cta=el('input',{value:p.cta||'MESSAGE US ON WHATSAPP',maxlength:48});
+  const layout=el('select',{},...[['signature','Signature'],['spotlight','Spotlight'],['editorial','Editorial']].map(([value,label])=>el('option',{value},label)));layout.value=p.layout||'signature';
+  const palette=el('select',{},...[['emerald','Premium emerald'],['ocean','Ocean blue'],['sunset','Sunset coral'],['violet','Royal violet'],['ivory','Ivory green']].map(([value,label])=>el('option',{value},label)));palette.value=p.palette||'emerald';
   const imageInput=el('input',{type:'file',accept:'image/*'}),preview=el('div',{class:'promo-preview'}),resultBox=el('div',{class:'promo-search-area'}),error=el('p',{class:'muted',role:'alert'});
   let searchTimer;
   function updateSuggestions(){clearTimeout(searchTimer);searchTimer=setTimeout(()=>{const q=device.value.trim().toLowerCase();suggestions.replaceChildren(...(q?catalog.filter(x=>[x.brand,x.model,x.code].join(' ').toLowerCase().includes(q)).slice(0,12).map(x=>el('option',{value:x.brand+' '+x.model+(x.code?' ('+x.code+')':'')})):[]));},100)}
-  function drawPreview(){const pane=el('div',{class:'promo-art'});if(selected){const img=el('img',{src:selected,alt:'Selected device for promotion'});img.onerror=()=>{selected=promoFallbackImage(device.value||'Phone');imageCredit='Original softwaresoft device illustration';drawPreview()};pane.append(img)}else pane.append(el('div',{class:'promo-phone-placeholder'},el('span',{},'S'),el('strong',{},device.value||'Your device')));
+  function drawPreview(){const pane=el('div',{class:'promo-art','data-layout':layout.value,'data-palette':palette.value});if(selected){const img=el('img',{src:selected,alt:'Selected device for promotion'});img.onerror=()=>{selected=promoFallbackImage(device.value||'Phone');imageCredit='Original softwaresoft device illustration';drawPreview()};pane.append(img)}else pane.append(el('div',{class:'promo-phone-placeholder'},el('span',{},'S'),el('strong',{},device.value||'Your device')));
     pane.append(el('div',{class:'promo-art-copy'},el('small',{},(state.settings.business||'softwaresoft')+' · SERVICE UPDATE'),el('h2',{},title.value||'Your new service'),el('strong',{},device.value||'All phone models'),el('p',{},desc.value||'Add a short message for your clients.'),el('span',{},cta.value||'MESSAGE US ON WHATSAPP'),el('small',{},'Customer-authorized services only'),imageCredit?el('small',{},'Image credit: '+imageCredit):null));preview.replaceChildren(pane)}
-  [title,device,desc,cta].forEach(x=>x.addEventListener('input',()=>{if(x===device)updateSuggestions();drawPreview()}));
+  [title,device,desc,cta].forEach(x=>x.addEventListener('input',()=>{if(x===device)updateSuggestions();drawPreview()}));[layout,palette].forEach(x=>x.addEventListener('change',drawPreview));
   imageInput.onchange=async()=>{const f=imageInput.files?.[0];if(!f)return;imageBusy=true;error.textContent='Loading image…';try{if(!f.type.startsWith('image/')||f.size>12*1024*1024)throw Error('Choose an image under 12 MB.');selected=await resizePhoto(f);imageCredit='';error.textContent='Uploaded image selected.';drawPreview()}catch(e){error.textContent=e.message||'Could not read the image.'}finally{imageBusy=false;imageInput.value=''}};
   function chooseImage(url,name,credit){selected=url;imageCredit=credit||name;error.textContent='Commons image selected. Credit will be included in the exported promo.';drawPreview()}
   function loadSearch(query=device.value){resultBox.replaceChildren(promoImageSearch(query,chooseImage))}
+  const generate=()=>{const layouts=['signature','spotlight','editorial'],palettes=['emerald','ocean','sunset','violet','ivory'];const old=layout.value+'|'+palette.value;let next;do{next=layouts[Math.floor(Math.random()*layouts.length)]+'|'+palettes[Math.floor(Math.random()*palettes.length)]}while(next===old);[layout.value,palette.value]=next.split('|');drawPreview();toast('Fresh promo design generated')};
   const brandShortcuts=el('div',{class:'promo-brand-shortcuts'},...promoImageBrands.map(([label])=>btn(label,()=>loadSearch(label+' smartphone'),'ghost')));
   drawPreview();
   const editor=el('div',{class:'promo-editor'},el('div',{class:'fields'},
@@ -524,12 +531,14 @@ function promoForm(existing){
     el('div',{class:'field'},el('label',{},'Phone brand or model',device),suggestions),
     el('div',{class:'field full'},el('label',{},'Client message',desc)),
     el('div',{class:'field full'},el('label',{},'Button text',cta)),
+    el('div',{class:'field'},el('label',{},'Design style',layout)),
+    el('div',{class:'field'},el('label',{},'Color theme',palette)),
     el('div',{class:'field full promo-image-control'},el('strong',{},'Device photos · model and brand image library'),btn('Search model + brand photos',loadSearch,'ghost'),el('label',{},'Upload your own phone image',imageInput),brandShortcuts,resultBox)),error,
-    el('div',{class:'promo-preview-wrap'},el('h3',{},'Preview · WhatsApp Status'),preview),
+    el('div',{class:'promo-preview-wrap'},el('div',{class:'promo-preview-heading'},el('h3',{},'Preview · WhatsApp Status'),btn('✦ Generate design',generate,'generate-button')),preview),
     el('div',{class:'form-actions'},btn('Cancel',()=>{promoEditing=null;promoEditorOpen=false;render()},'ghost'),btn(existing?'Save changes':'Save promo',()=>{
       if(imageBusy){error.textContent='Wait for the image to finish loading.';return}
       if(!title.value.trim()){error.textContent='Enter a service headline.';return}
-      const record={...p,id:existing?.id||uid(),title:title.value.trim(),device:device.value.trim()||'All phone models',description:desc.value.trim(),cta:cta.value.trim()||'MESSAGE US ON WHATSAPP',imageData:selected.startsWith('data:image/')?selected:'',imageUrl:selected.startsWith('http')?selected:'',imageCredit,updatedAt:today()};
+      const record={...p,id:existing?.id||uid(),title:title.value.trim(),device:device.value.trim()||'All phone models',description:desc.value.trim(),cta:cta.value.trim()||'MESSAGE US ON WHATSAPP',layout:layout.value,palette:palette.value,imageData:selected.startsWith('data:image/')?selected:'',imageUrl:selected.startsWith('http')?selected:'',imageCredit,updatedAt:today()};
       const previous=state.promos;
       if(existing)state.promos=state.promos.map(x=>x.id===existing.id?record:x);else state.promos.push(record);
       if(save()){promoEditing=null;promoEditorOpen=false;render();toast('Service promo saved')}

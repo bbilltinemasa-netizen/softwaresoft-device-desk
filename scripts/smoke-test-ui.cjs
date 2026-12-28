@@ -54,6 +54,8 @@ const nav=button(ids.get('nav'),'Service promos');assert.ok(nav,'Service promos 
 const create=button(ids.get('main'),'+ New service promo');assert.ok(create,'New service promo button is present');create.click();
 assert.match(ids.get('main').textContent,/New service promo/,'create click opens the full editor page');
 for(const brand of ['Apple','Samsung','Motorola / Moto','LG','Tecno','Infinix','Huawei','Xiaomi / Redmi','Nokia'])assert.ok(button(ids.get('main'),brand),'brand image shortcut is available: '+brand);
+const generate=button(ids.get('main'),'✦ Generate design');assert.ok(generate,'generate design button is present');generate.click();
+const preview=all(ids.get('main')).find(n=>n.className==='promo-art');assert.ok(preview,'promo preview is rendered');assert.ok(['signature','spotlight','editorial'].includes(preview.attrs['data-layout']),'generated design picks a supported layout');assert.ok(['emerald','ocean','sunset','violet','ivory'].includes(preview.attrs['data-palette']),'generated design picks a supported color theme');
 const title=all(ids.get('main')).find(n=>n.tagName==='INPUT'&&n.placeholder==='e.g. FRP service now available');
 const device=all(ids.get('main')).find(n=>n.tagName==='INPUT'&&n.placeholder==='Search any brand or model');
 assert.ok(title&&device,'promo headline and all-brand model inputs render');title.value='Service now available';device.value='Google Pixel 7';
@@ -61,6 +63,7 @@ const save=button(ids.get('main'),'Save promo');assert.ok(save,'Save promo butto
 const saved=JSON.parse(storage.get('softwaresoft.deviceDesk.v1'));
 assert.equal(saved.promos.length,1,'saving adds the promo to browser storage');
 assert.equal(saved.promos[0].device,'Google Pixel 7','selected device is saved');
+assert.ok(saved.promos[0].layout&&saved.promos[0].palette,'promo design settings are saved');
 assert.match(ids.get('main').textContent,/Service now available/,'saved promo returns to the promo list');
 button(ids.get('main'),'Edit').click();
 assert.match(ids.get('main').textContent,/Build a branded image/,'edit action reopens the full editor');
