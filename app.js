@@ -379,6 +379,28 @@ function clientUpdateForm(j){
   f.onsubmit=e=>{e.preventDefault();const text=message.value.trim();if(!text){error.textContent='Enter an update for the client.';return}const old=j.clientUpdates||[],entry={message:text,date:today(),at:new Date().toISOString()};j.clientUpdates=[...old,entry];if(!save()){j.clientUpdates=old;error.textContent='Could not save this update in the browser.';return}render();openWhatsAppShare({title:'Share client update',number:j.contact||'',message:'Hello '+j.customer+',\n\nDevice Desk update for '+j.model+'\nService: '+jobServiceLabel(j)+'\nCurrent status: '+j.status+'\n\n'+text+'\n\nReceipt: '+(j.receiptNumber||'—')})};
   openModal('Send client update',f);
 }
+function updateServiceProgress(j){
+  const activeStatuses=['Received','Diagnosing','Awaiting parts','In repair','Pending'];
+  const status=el('select',{'aria-label':'Current service stage'},activeStatuses.map(v=>el('option',{value:v},v)));
+  status.value=activeStatuses.includes(j.status)?j.status:'In repair';
+  const message=el('textarea',{maxlength:1200,placeholder:'Optional update the client can read'}),error=el('p',{class:'muted',role:'alert'});
+  const submit=el('button',{type:'submit'},'Save progress');
+  const form=el('form',{},el('p',{class:'notice'},j.model+' · '+j.customer),
+    el('div',{class:'field'},el('label',{},'Current stage',status)),
+    el('div',{class:'field'},el('label',{},'Message for client (optional)',message)),
+    el('p',{class:'muted'},'Enabled live client links refresh automatically after the desk syncs this update.'),error,
+    el('div',{class:'form-actions'},btn('Cancel',closeModal,'ghost'),submit));
+  form.onsubmit=async e=>{
+    e.preventDefault();submit.disabled=true;
+    const previous={status:j.status,history:j.statusHistory,updates:j.clientUpdates},at=new Date().toISOString();
+    if(j.status!==status.value){j.status=status.value;j.statusHistory=[...(j.statusHistory||[]),{status:j.status,date:today(),at}]}
+    if(message.value.trim())j.clientUpdates=[...(j.clientUpdates||[]),{message:message.value.trim(),date:today(),at}];
+    if(!save()){j.status=previous.status;j.statusHistory=previous.history;j.clientUpdates=previous.updates;submit.disabled=false;error.textContent='Could not save the progress update.';return}
+    const synced=!clientViewEnabled(j)||Boolean(j.clientPortalToken&&portalAdminKey&&await syncClientPortal(j,true,true));
+    closeModal();render();toast(synced?'Service progress saved':'Saved on this browser. Live client sync needs attention.');
+  };
+  openModal('Update service progress',form);
+}
 function whatsappDigits(value){
   const raw=String(value||'').trim(),digits=raw.replace(/[\s()+.-]/g,'');
   return raw&&/^[\d\s()+.-]+$/.test(raw)&&/^\d{8,15}$/.test(digits)&&!digits.startsWith('0')?digits:'';
@@ -667,6 +689,7 @@ function jobActionMenu(j){
       ['Invoice','Create or open the service invoice',()=>invoiceForm(j)]]),
     group('Client communication',[
       ['Send tracking link','Enable live progress and prepare the client’s WhatsApp chat',()=>shareOrEnableClientTracking(j)],
+      ...(!finishedStatuses.includes(j.status)?[['Update progress','Change the current stage and add a client message',()=>updateServiceProgress(j)]]:[]),
       ['Client view','Open the client progress page',()=>openClientView(j)],
       ['Share client link','Send progress through WhatsApp',()=>shareClientView(j)],
       ['Send client update','Write a message for the client',()=>clientUpdateForm(j)],
@@ -687,7 +710,7 @@ function jobCards(jobs,compact=false){
     el('div',{class:'job-card-head'},el('div',{class:'job-card-title'},el('strong',{},j.model||'Device'),el('small',{},j.customer+' · '+(j.receiptNumber||'No receipt number'))),jobStatusBadge(j.status)),
     el('p',{class:'job-card-service'},jobServiceLabel(j)),serviceTimerBar(j),
     el('div',{class:'job-card-foot'},el('span',{class:'job-view-count','data-portal-count':j.id},String(Number(j.clientViewViews)||0)+' views'),
-      el('div',{class:'job-card-actions'},btn('Intake receipt',()=>receiptDetail(j),'ghost'),btn('Issue receipt',()=>issueOutcome(j),'desk-primary'),btn('Client tracking',()=>shareOrEnableClientTracking(j),'subtle'),btn('More',()=>jobActionMenu(j),'ghost'))))));
+      el('div',{class:'job-card-actions'},btn('Intake receipt',()=>receiptDetail(j),'ghost'),btn('Issue receipt',()=>issueOutcome(j),'desk-primary'),!finishedStatuses.includes(j.status)?btn('Update progress',()=>updateServiceProgress(j),'subtle'):null,btn('Client tracking',()=>shareOrEnableClientTracking(j),'subtle'),btn('More',()=>jobActionMenu(j),'ghost'))))));
 }
 function jobsView(){
   const q=el('input',{type:'search',placeholder:'Search device, client or service','aria-label':'Search jobs'}),s=el('select',{'aria-label':'Filter jobs'},[...new Set(['All','Active','Ready','Overdue',...statuses])].map(x=>el('option',{value:x},x==='All'?'All jobs':x))),list=el('div');
