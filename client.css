@@ -1,0 +1,50 @@
+:root{color-scheme:light;--ink:#203229;--muted:#68766e;--line:#dce7df;--green:#17633f;--bright:#42d98a;font:15px/1.55 "Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(180deg,#eaf3ec,#f5f7f4 320px);color:var(--ink);min-height:100vh}
+.client-brand{max-width:920px;margin:auto;padding:22px 22px 18px;display:flex;align-items:center;gap:12px}
+.client-brand img{width:47px;height:47px}
+.client-brand strong,.client-brand small{display:block}
+.client-brand strong{font-size:21px;color:var(--green);line-height:1.2}
+.client-brand small{margin-top:4px;color:var(--muted);font-size:10px;letter-spacing:1px}
+.live-tag{margin-left:auto;padding:6px 10px;border:1px solid #c7dfce;border-radius:999px;background:#e3f2e7;color:#28683f;font-size:10px;font-weight:750;letter-spacing:.55px}
+.live-tag i{display:inline-block;width:7px;height:7px;margin-right:5px;border-radius:50%;background:#30bf70}
+main{width:min(100% - 28px,760px);margin:16px auto 40px}
+.client-hero,.client-card,.notice-card{border:1px solid var(--line);border-radius:17px;background:#fff;box-shadow:0 14px 35px #1731260d}
+.client-hero{padding:24px;background:linear-gradient(135deg,#173126,#20583d);color:#fff}
+.eyebrow{margin:0 0 5px;color:#a9e2b9;font-size:11px;font-weight:750;letter-spacing:1.3px;text-transform:uppercase}
+.client-hero h1{margin:0;font-size:clamp(25px,6vw,36px);line-height:1.15;letter-spacing:-.8px}
+.client-hero p{margin:9px 0 0;color:#d1e5d6}
+.status-pill{display:inline-flex;margin-top:16px;padding:7px 12px;border:1px solid #ffffff48;border-radius:999px;background:#ffffff17;font-weight:750}
+.notice-card{margin-top:14px;padding:16px 18px;border-color:#efdba3;background:#fff9e9;color:#604e1f}
+.notice-card strong{display:block;margin-bottom:4px}
+.notice-card.approval{border-color:#cbb2ec;background:#f5effd;color:#4d3271}
+.client-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.client-card{min-width:0;padding:17px}
+.client-card h2{margin:0 0 13px;font-size:16px;letter-spacing:-.2px}
+.facts{display:grid;gap:12px}
+.fact small,.fact strong{display:block}
+.fact small{margin-bottom:3px;color:var(--muted);font-size:10px;font-weight:750;letter-spacing:.75px;text-transform:uppercase}
+.fact strong{overflow-wrap:anywhere;font-size:14px}
+.progress-box{margin-top:14px}
+.progress-meta{display:flex;justify-content:space-between;gap:8px;margin-bottom:7px;font-size:12px}
+.progress-meta strong{color:var(--green)}
+.progress-meta span{color:var(--muted)}
+.progress-track{height:11px;overflow:hidden;border-radius:99px;background:#e5ece7}
+.progress-track>span{display:block;height:100%;width:0;border-radius:inherit;background:#42d98a;transition:width .5s ease,background .2s ease}
+.progress-box.warning .progress-meta strong{color:#98700a}
+.progress-box.warning .progress-track>span{background:#efc84a}
+.progress-box.approval .progress-meta strong,.progress-box.approval .helper{color:#7040a5}
+.progress-box.approval .progress-track>span{background:#a66bf2}
+.helper{margin:7px 0 0;color:var(--muted);font-size:12px}
+.timeline,.messages{display:grid;gap:10px}
+.timeline-item,.message-item{padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#f9fbf9}
+.timeline-item{display:grid;grid-template-columns:12px minmax(0,1fr);gap:9px}
+.timeline-item i{width:9px;height:9px;margin-top:7px;border-radius:50%;background:var(--bright);box-shadow:0 0 0 3px #42d98a24}
+.timeline-item strong,.message-item strong{display:block;font-size:13px}
+.timeline-item small,.message-item small{display:block;margin-top:2px;color:var(--muted);font-size:11px}
+.message-item p{margin:7px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+.client-proof{display:block;width:min(100%,480px);max-height:460px;margin:8px auto 0;border-radius:12px;object-fit:contain;background:#edf2ee}
+.wide{grid-column:1/-1}
+.empty{padding:16px;border:1px dashed #c6d5ca;border-radius:11px;color:var(--muted);text-align:center}
+body>footer{max-width:760px;margin:0 auto;padding:0 18px 28px;color:var(--muted);font-size:11px;text-align:center}
+@media(max-width:560px){.client-brand{padding:15px 16px}.client-brand img{width:40px;height:40px}.client-brand strong{font-size:18px}.live-tag{font-size:9px;padding:5px 7px}.client-grid{grid-template-columns:1fr}.wide{grid-column:auto}.client-hero{padding:20px}.client-card{padding:15px}main{margin-top:8px}}

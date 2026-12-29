@@ -1,6 +1,7 @@
 const fs=require('node:fs');
 const vm=require('node:vm');
 const assert=require('node:assert/strict');
+const {webcrypto}=require('node:crypto');
 
 class FakeNode{
   constructor(tag='div',text=''){
@@ -46,7 +47,7 @@ let commonsNoResults=false;
 const context={document,window:{DEVICE_CATALOG:[],location:{href:'https://example.test/softwaresoft-device-desk/index.html'}},location:{href:'https://example.test/softwaresoft-device-desk/index.html'},Node:FakeNode,FormData:FakeFormData,localStorage,
   fetch:async url=>{if(String(url).includes('commons.wikimedia.org'))commonsQueries.push(String(url));return {ok:true,json:async()=>String(url).includes('commons.wikimedia.org')?(commonsNoResults?{}:{query:{pages:{1:{title:'File:Samsung Galaxy S24 test phone.jpg',imageinfo:[{thumburl:'https://images.example/test.jpg',extmetadata:{Artist:{value:'Test photographer'},LicenseShortName:{value:'CC BY'}}}]},2:{title:'File:Unrelated landscape.jpg',imageinfo:[{thumburl:'https://images.example/unrelated.jpg',extmetadata:{}}]}}}}):{releases:[{platform:'iOS',version:'test',build:'1'}],checkedAt:new Date().toISOString()}}},
   setInterval:()=>0,setTimeout:()=>0,clearTimeout(){},console,URL,URLSearchParams,Blob,Intl,Date,Math,JSON,Number,String,Array,Object,Set,Map,
-  confirm:message=>{confirmMessage=String(message);return true},navigator:{},
+  confirm:message=>{confirmMessage=String(message);return true},navigator:{},crypto:webcrypto,TextEncoder,
 };
 vm.createContext(context);
 vm.runInContext(fs.readFileSync('app.js','utf8'),context,{filename:'app.js'});
@@ -117,11 +118,15 @@ assert.ok(serviceType,'upgraded job form includes a service type');assert.equal(
 ids.get('closeModal').click();
 vm.runInContext("globalThis.__testJob={id:'test-job-1',customer:'Test Client',contact:'+237 674 286 312',model:'Pixel 8',serviceType:'FRP service',issue:'Client-authorized account recovery',status:'Received',date:'2026-12-28',labor:5000,deposit:1000,notes:'',signature:[[[0.1,0.1],[0.2,0.2]]],authorization:'Client authorization recorded',signedAt:'2026-12-28',receiptCurrency:'XAF'};state.jobs.push(globalThis.__testJob)",context);
 const testJob=context.__testJob;
+let openedChatUrl='';context.window.open=url=>{openedChatUrl=String(url);return null};
+assert.match(context.clientViewUrl(testJob),/client\.html\?job=test-job-1/,'client preview link is scoped to one job id');
+context.clientUpdateForm(testJob);const clientUpdateForm=all(ids.get('modalBody')).find(n=>n.tagName==='FORM');all(clientUpdateForm).find(n=>n.tagName==='TEXTAREA').value='Service started and is being checked.';clientUpdateForm.onsubmit({preventDefault(){}});
+assert.equal(testJob.clientUpdates[0].message,'Service started and is being checked.','staff update is attached only to the selected job');assert.match(openedChatUrl,/wa\.me\/237674286312\?text=/,'client update opens the selected client WhatsApp chat');
+context.toggleClientView(testJob);assert.equal(testJob.clientViewEnabled,false,'staff can disable the selected client view');context.toggleClientView(testJob);assert.equal(testJob.clientViewEnabled,true,'staff can re-enable the selected client view');
 context.receiptDetail(testJob);
 assert.match(ids.get('modalBody').textContent,/FRP service — Client-authorized account recovery/,'client intake receipt shows the chosen service and details');
 const intakeText=context.receiptWhatsAppText(testJob);assert.match(intakeText,/FRP service/);assert.match(intakeText,/Agreed amount:.*5,000/,'intake WhatsApp text includes the service price');
 context.receiptImageBlob=async()=>new Blob(['test receipt image'],{type:'image/png'});context.File=class extends Blob{constructor(parts,name,opts){super(parts,opts);this.name=name}};
-let openedChatUrl='';context.window.open=url=>{openedChatUrl=String(url);return null};
 await context.sendReceiptImage(testJob,'237674286312');
 assert.match(openedChatUrl,/wa\.me\/237674286312\?text=/,'intake share opens the client WhatsApp chat');
 assert.match(decodeURIComponent(openedChatUrl),/FRP service.*Agreed amount/s,'intake share prepares full non-empty receipt details');
@@ -183,7 +188,18 @@ assert.ok(!afterDelete.jobs.some(j=>j.id==='test-job-1'),'job deletion removes t
 const greenTimer=context.serviceTimerBar({model:'Timer A',status:'In repair',processingStartedAt:new Date(Date.now()-30*60000).toISOString(),serviceDurationMinutes:60});
 const yellowTimer=context.serviceTimerBar({model:'Timer B',status:'In repair',processingStartedAt:new Date(Date.now()-150*60000).toISOString(),serviceDurationMinutes:180});
 const redTimer=context.serviceTimerBar({model:'Timer C',status:'In repair',processingStartedAt:new Date(Date.now()-190*60000).toISOString(),serviceDurationMinutes:180});
-assert.match(greenTimer.className,/ontrack/,'service timer is green before the near-deadline window');assert.match(yellowTimer.className,/warning/,'service timer turns yellow near the selected deadline');assert.match(redTimer.className,/late/,'service timer turns red after the selected time expires');
+assert.match(greenTimer.className,/ontrack/,'service timer is green before the near-deadline window');assert.match(yellowTimer.className,/warning/,'service timer turns yellow near the selected deadline');assert.match(redTimer.className,/approval/,'service timer turns purple after expiry while waiting for admin approval');assert.match(redTimer.children[0].children[0].textContent,/Waiting for admin approval/,'expired timer tells staff an admin decision is needed');
 assert.equal(yellowTimer.children[1].children[0].style.width,'83%','progress bar reflects elapsed share of a three-hour target');
-console.log('PASS promo CRUD, services, signed receipt, PC/mobile WhatsApp shares, outcomes, rating, invoice, collection/return, reminders, job deletion, and green/yellow/red service timers');
+const clientState={jobs:[{id:'client-only-job',clientViewEnabled:true,model:'Pixel 8',serviceType:'FRP service',issue:'Client-authorized account recovery',receiptNumber:'REC-CLIENT-1',date:'2026-12-28',status:'In repair',labor:5000,deposit:1000,receiptCurrency:'XAF',serviceDurationMinutes:60,processingStartedAt:new Date(Date.now()-65*60000).toISOString(),statusHistory:[{status:'Received',date:'2026-12-28'},{status:'In repair',date:'2026-12-28'}],clientUpdates:[{message:'Service started; I will update you shortly.',date:'2026-12-28'}],outcomes:[]},{id:'private-job',clientViewEnabled:true,model:'Private iPhone',serviceType:'Other / custom service',issue:'Do not display this job',status:'Received',date:'2026-12-28'}]};
+const clientStorage=new Map([['softwaresoft.deviceDesk.v1',JSON.stringify(clientState)]]),clientRoot=new FakeNode('main');let refreshClient=null;
+const clientDocument={getElementById:id=>id==='clientView'?clientRoot:null,createElement:tag=>new FakeNode(tag),createDocumentFragment:()=>new FakeNode('#fragment')};
+vm.runInNewContext(fs.readFileSync('client.js','utf8'),{document:clientDocument,window:{addEventListener(){},setInterval(fn){refreshClient=fn;return 1}},location:{search:'?job=client-only-job'},localStorage:{getItem:key=>clientStorage.get(key)||null,setItem:(key,value)=>clientStorage.set(key,String(value))},URLSearchParams,Intl,Date,JSON,Number,String,Math,Array,Boolean});
+assert.match(clientRoot.textContent,/Pixel 8/,'client portal shows the device for the selected job');assert.match(clientRoot.textContent,/Client-authorized account recovery/,'client portal shows the service reason');assert.doesNotMatch(clientRoot.textContent,/Private iPhone/,'client portal does not reveal other jobs');
+assert.match(clientRoot.textContent,/Waiting for admin approval/,'expired client timer shows the approval state');assert.ok(all(clientRoot).some(n=>n.className.includes('progress-box approval')),'expired client progress line is purple');
+let portalState=JSON.parse(clientStorage.get('softwaresoft.deviceDesk.v1'));assert.equal(portalState.jobs[0].clientViewViews,1,'opening a local client panel increments its view count');
+portalState.jobs[0].clientViewEnabled=false;clientStorage.set('softwaresoft.deviceDesk.v1',JSON.stringify(portalState));refreshClient();assert.match(clientRoot.textContent,/Client view turned off/,'staff can disable that job’s client view');
+portalState.jobs[0].clientViewEnabled=true;portalState.jobs[0].status='Ready';clientStorage.set('softwaresoft.deviceDesk.v1',JSON.stringify(portalState));refreshClient();assert.match(clientRoot.textContent,/Completed · ready for collection/,'client panel reflects staff status updates');
+button(ids.get('nav'),'Settings').click();assert.ok(button(ids.get('main'),'Create administrator password'),'staff can create an administrator password');
+assert.equal(await context.saveAdminPassword('local-admin-password',''),true,'administrator password is saved as a browser hash');assert.doesNotMatch(storage.get('softwaresoft.deviceDesk.v1'),/local-admin-password/,'administrator plaintext password is not saved');context.lockAdmin();assert.match(ids.get('main').textContent,/Administrator access/,'staff workspace locks after setup');assert.equal(await context.unlockAdmin('incorrect-password'),false,'wrong administrator password is rejected');assert.equal(await context.unlockAdmin('local-admin-password'),true,'correct administrator password unlocks the workspace');
+console.log('PASS promo CRUD, services, client-specific view/access/view-count, admin password, signed receipt, PC/mobile WhatsApp shares, outcomes, rating, invoice, collection/return, reminders, job deletion, and green/yellow/purple timers');
 })().catch(error=>{console.error(error);process.exitCode=1});

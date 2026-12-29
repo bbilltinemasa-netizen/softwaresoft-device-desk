@@ -22,6 +22,8 @@ open **index.html** in a modern browser. No installation is required.
 - Register devices with an ownership declaration, client signature, agreed amount and deposit.
 - Use the Services workspace to start FRP, MDM, iCloud, file transfer, network unlock, IMEI check, diagnostics, backup or software update jobs. Each selection opens the signed job flow with its service type prefilled; custom service descriptions remain available.
 - Set a target turnaround in hours for each job. The live service timer shows elapsed and remaining time with a green progress bar, yellow near its deadline and red after it expires.
+- Open a local client progress preview for one job, show the device and service reason, add client-facing updates, and turn that job’s preview on or off. Staff can see local page-open counts.
+- Set an administrator password to lock the staff workspace on this browser. The password is stored as a salted hash.
 - View and print service receipts, track status and create invoices for manual WhatsApp sharing.
 - Record completed device collections and declined-service returns in the Collection log with their handover dates.
 - Set an expected pickup time on a completed outcome for a one-hour browser reminder and an overdue WhatsApp follow-up prompt. Reminder notifications require browser permission; scheduled checks run while Device Desk is open, and WhatsApp opens a prepared message for staff to send.
@@ -43,7 +45,7 @@ the folder, changing browsers or clearing browser data. To move records to
 another PC, copy the app folder and restore the backup in Settings.
 Backups contain customer information. Store them privately.
 
-This edition has no accounts, shared database or automatic synchronization. Client ratings return to the business WhatsApp chat; staff records the received percentage on the relevant receipt. Pickup reminder data is saved in the current browser; no notification can be delivered while that app is closed, but overdue reminders are checked when it opens again.
+This edition has no accounts, shared database or automatic synchronization. Client progress previews read jobs stored in the same browser and update across tabs there; they do not provide live access from a client’s separate phone. View counts are local page opens, not verified remote client visits. Client ratings return to the business WhatsApp chat; staff records the received percentage on the relevant receipt. Pickup reminder data is saved in the current browser; no notification can be delivered while that app is closed, but overdue reminders are checked when it opens again.
 It is not suitable for simultaneous staff access to one shared register.
 The app does not control connected phones or install firmware.
 Apple update links open official resources.

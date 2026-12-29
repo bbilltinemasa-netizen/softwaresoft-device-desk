@@ -19,17 +19,20 @@ const firmwareSeenKey='softwaresoft.deviceDesk.firmwareSeen.v1';
 const number=v=>Math.max(0,Number(v)||0);
 const validPhoto=p=>!p||(typeof p==='string'&&p.length<2000000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(p));
 let state=fresh(),storageOK=true;
+let adminUnlocked=true;
 function validState(s){
   return s&&s.version===1&&s.settings&&typeof s.settings.business==='string'&&
     ['XAF','XOF','USD','EUR','GBP','NGN'].includes(s.settings.currency)&&(!s.settings.theme||['dark','light'].includes(s.settings.theme))&&
     ['jobs','parts','invoices'].every(k=>Array.isArray(s[k]))&&(!s.promos||Array.isArray(s.promos))&&
     s.jobs.every(j=>j&&typeof j.id==='string'&&typeof j.model==='string'&&statuses.includes(j.status)&&
-      validPhoto(j.intakePhoto)&&(!j.outcomes||Array.isArray(j.outcomes)&&j.outcomes.every(o=>o&&outcomes.includes(o.status)&&typeof o.number==='string'&&typeof o.date==='string'&&validPhoto(o.photo)&&(!o.handoverStatus||handoverKinds.includes(o.handoverStatus))))&&
+      validPhoto(j.intakePhoto)&&(j.clientViewEnabled===undefined||typeof j.clientViewEnabled==='boolean')&&(!j.outcomes||Array.isArray(j.outcomes)&&j.outcomes.every(o=>o&&outcomes.includes(o.status)&&typeof o.number==='string'&&typeof o.date==='string'&&validPhoto(o.photo)&&(!o.handoverStatus||handoverKinds.includes(o.handoverStatus))))&&
       (!j.signature||Array.isArray(j.signature)&&j.signature.every(stroke=>Array.isArray(stroke)&&stroke.every(p=>Array.isArray(p)&&p.length===2&&p.every(v=>Number.isFinite(v)&&v>=0&&v<=1)))))&&
     s.parts.every(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&Number.isFinite(p.stock)&&p.stock>=0&&Number.isFinite(p.price)&&p.price>=0)&&
     s.invoices.every(i=>i&&typeof i.id==='string'&&typeof i.number==='string'&&Array.isArray(i.lines)&&i.lines.every(l=>l&&typeof l.description==='string'&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0));
 }
 try{const raw=localStorage.getItem(storageKey);if(raw){const parsed=JSON.parse(raw);if(validState(parsed))state={...parsed,settings:{...parsed.settings,theme:parsed.settings.theme||'dark'},promos:parsed.promos||[]};else storageOK=false}}catch{storageOK=false}
+adminUnlocked=!state.settings.adminAuth?.hash;
+adminUnlocked=!state.settings.adminAuth?.hash;
 let current='Dashboard',catalogPage=0,toastTimer,promoEditorOpen=false,promoEditing=null;
 let firmwareFeed=null,firmwareError='',firmwareUnseen=[],firmwareToastKey='',timerPainters=[];
 function toast(message){$('toast').textContent=message;$('toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',3400)}
@@ -152,7 +155,9 @@ function jobForm(job,service=''){
     if(intakePhoto.busy){toast('Wait for the photo to finish loading.');return}
     const durationHours=Number(d.durationHours);
     if(!Number.isFinite(durationHours)||durationHours<.25){toast('Set a target time of at least 0.25 hours.');return}
-    const record={...j,...d,intakePhoto:intakePhoto.value,labor:number(d.labor),deposit:number(d.deposit),serviceDurationMinutes:Math.round(durationHours*60),processingStartedAt:j.processingStartedAt||new Date().toISOString(),id:job?.id||uid()};
+    const savedAt=new Date().toISOString(),history=[...(j.statusHistory||[{status:j.status||'Received',date:j.date||today(),at:j.processingStartedAt||savedAt}])];
+    if(history.at(-1)?.status!==d.status)history.push({status:d.status,date:today(),at:savedAt});
+    const record={...j,...d,intakePhoto:intakePhoto.value,labor:number(d.labor),deposit:number(d.deposit),serviceDurationMinutes:Math.round(durationHours*60),processingStartedAt:j.processingStartedAt||savedAt,statusHistory:history,clientUpdates:j.clientUpdates||[],clientViewEnabled:j.clientViewEnabled!==false,clientViewViews:Number(j.clientViewViews)||0,id:job?.id||uid()};
     if(!Number.isFinite(record.labor)||record.labor<=0||!Number.isFinite(record.deposit)||record.deposit>record.labor){toast('Enter an agreed amount above zero and a deposit no greater than it.');return}
     if(job&&state.invoices.some(i=>i.jobId===job.id)&&['customer','contact','model','issue','labor','deposit','serviceType'].some(k=>(k!=='serviceType'||j.serviceType!==undefined)&&record[k]!==j[k]&&!(k==='deposit'&&!j[k]&&!record[k]))){
       toast('This job already has an invoice. Only status and internal notes can be changed.');return;
@@ -263,7 +268,7 @@ function receiptDetail(j){
   if(j.signature?.length){const canvas=el('canvas',{width:600,height:180,class:'signature-display'});drawSignature(canvas,j.signature);sheet.append(el('p',{},'Client signature · '+(j.signedAt||'')),canvas)}
   openModal('Service receipt',el('div',{},sheet,el('div',{class:'form-actions'},btn('Send on WhatsApp',()=>shareReceipt(j)),
     btn('✦ Generate receipt look',()=>{j.receiptDesign=randomPromoDesign(j.receiptDesign||'emerald-signature').id;if(save()){closeModal();receiptDetail(j);toast('Fresh receipt design generated')}},'generate-button'),
-    btn('Print / PDF',()=>window.print(),'ghost'),j.intakePhoto?btn('Save intake photo',()=>downloadPhoto(j.intakePhoto,'intake-'+(j.receiptNumber||j.id)),'ghost'):null,
+    btn('Open client view',()=>openClientView(j),'subtle'),btn(clientViewEnabled(j)?'Turn off client view':'Enable client view',()=>toggleClientView(j),'ghost'),btn('Send client update',()=>clientUpdateForm(j),'ghost'),btn('Print / PDF',()=>window.print(),'ghost'),j.intakePhoto?btn('Save intake photo',()=>downloadPhoto(j.intakePhoto,'intake-'+(j.receiptNumber||j.id)),'ghost'):null,
     btn('Issue outcome',()=>issueOutcome(j),'subtle'),btn('Edit',()=>jobForm(j),'ghost'))));
 }
 function receiptWhatsAppText(j){
@@ -272,6 +277,16 @@ function receiptWhatsAppText(j){
     'Client: '+(j.customer||''),'Device: '+(j.model||''),'Service: '+jobServiceLabel(j),
     'Agreed amount: '+invoiceMoney(j.labor,currency),'Deposit: '+invoiceMoney(deposit,currency),
     'Balance: '+invoiceMoney(Math.max(0,j.labor-deposit),currency),'Status: '+(j.status||'')].join('\n');
+}
+function clientViewEnabled(j){return j.clientViewEnabled!==false}
+function clientViewUrl(j){const url=new URL('client.html',window.location.href);url.searchParams.set('job',j.id);return url.href}
+function openClientView(j){window.open(clientViewUrl(j),'_blank','noopener,noreferrer')}
+function toggleClientView(j){const previous=j.clientViewEnabled;j.clientViewEnabled=!clientViewEnabled(j);if(!save()){j.clientViewEnabled=previous;toast('Could not update client view access.');return}if($('modal').open)closeModal();render();toast(j.clientViewEnabled?'Client view enabled':'Client view turned off')}
+function clientUpdateForm(j){
+  const message=el('textarea',{maxlength:1200,placeholder:'Write a clear update for this client, such as parts ordered or current service progress.'}),error=el('p',{class:'muted',role:'alert'});
+  const f=el('form',{},el('p',{class:'notice'},j.customer+' · '+j.model+' · '+jobServiceLabel(j)),el('div',{class:'field'},el('label',{},'Message for client',message)),el('p',{class:'muted'},'The update appears in this job’s local client view and opens a WhatsApp message for you to send.'),error,el('div',{class:'form-actions'},btn('Cancel',closeModal,'ghost'),el('button',{type:'submit'},'Save and open WhatsApp')));
+  f.onsubmit=e=>{e.preventDefault();const text=message.value.trim();if(!text){error.textContent='Enter an update for the client.';return}const old=j.clientUpdates||[],entry={message:text,date:today(),at:new Date().toISOString()};j.clientUpdates=[...old,entry];if(!save()){j.clientUpdates=old;error.textContent='Could not save this update in the browser.';return}closeModal();render();const digits=whatsappDigits(j.contact);if(digits){const body='Hello '+j.customer+',\n\nDevice Desk update for '+j.model+'\nService: '+jobServiceLabel(j)+'\nCurrent status: '+j.status+'\n\n'+text+'\n\nReceipt: '+(j.receiptNumber||'—');window.open('https://wa.me/'+digits+'?text='+encodeURIComponent(body),'_blank','noopener,noreferrer');toast('Update saved; WhatsApp is ready to send')}else toast('Update saved to the local client view. Add a client WhatsApp number to send it')};
+  openModal('Send client update',f);
 }
 function whatsappDigits(value){
   const raw=String(value||'').trim(),digits=raw.replace(/[\s()+.-]/g,'');
@@ -342,10 +357,11 @@ function issueOutcome(j){
       status:status.value,message:note.value.trim(),date:today(),currency:j.receiptCurrency||state.settings.currency,
       customer:j.customer,model:j.model,service:jobServiceLabel(j),amount:j.labor,deposit:j.deposit||0,business:state.settings.business,
       photo:status.value==='Completed'?proof.value:'',design:design.value,expectedPickupAt:status.value==='Completed'?pickupAt.value:''};
-    const oldStatus=j.status,oldHistory=j.outcomes,previousEntry=history[history.length-1],previousSuperseded=previousEntry?.superseded;
+    const oldStatus=j.status,oldStatusHistory=j.statusHistory,oldHistory=j.outcomes,previousEntry=history[history.length-1],previousSuperseded=previousEntry?.superseded;
     if(previousEntry)previousEntry.superseded=true;
     j.outcomes=[...history,entry];j.status=entry.status==='Completed'?'Ready':entry.status==='Pending'?'Pending':'Not available';
-    if(!save()){if(previousEntry)previousEntry.superseded=previousSuperseded;j.status=oldStatus;j.outcomes=oldHistory;toast('Could not save the receipt. Browser storage may be full.');return}
+    j.statusHistory=[...(j.statusHistory||[]),{status:j.status,date:today(),at:new Date().toISOString()}];
+    if(!save()){if(previousEntry)previousEntry.superseded=previousSuperseded;j.status=oldStatus;j.statusHistory=oldStatusHistory;j.outcomes=oldHistory;toast('Could not save the receipt. Browser storage may be full.');return}
     render();outcomeDetail(j,entry);checkPickupReminders();toast('Client receipt issued');
   };
   openModal('Issue service outcome',f);
@@ -353,9 +369,9 @@ function issueOutcome(j){
 function recordHandover(j,o){
   if(!['Completed','Not available'].includes(o.status))return;
   const handoverStatus=o.status==='Completed'?'Collected':'Returned';
-  const previous={handoverStatus:o.handoverStatus,handoverDate:o.handoverDate,jobStatus:j.status};
-  o.handoverStatus=handoverStatus;o.handoverDate=today();j.status='Collected';
-  if(!save()){Object.assign(o,{handoverStatus:previous.handoverStatus,handoverDate:previous.handoverDate});j.status=previous.jobStatus;toast('Could not save the device handover.');return}
+  const previous={handoverStatus:o.handoverStatus,handoverDate:o.handoverDate,jobStatus:j.status,statusHistory:j.statusHistory};
+  o.handoverStatus=handoverStatus;o.handoverDate=today();j.status='Collected';j.statusHistory=[...(j.statusHistory||[]),{status:'Collected',date:today(),at:new Date().toISOString()}];
+  if(!save()){Object.assign(o,{handoverStatus:previous.handoverStatus,handoverDate:previous.handoverDate});j.status=previous.jobStatus;j.statusHistory=previous.statusHistory;toast('Could not save the device handover.');return}
   render();outcomeDetail(j,o);toast(handoverStatus==='Collected'?'Device collection recorded':'Device return recorded');
 }
 function pickupWhatsAppUrl(j,o){
@@ -526,7 +542,7 @@ function outcomeDetail(j,o){
     o.photo?btn('Share / save photo',()=>sharePhoto(o.photo,'completed-'+o.number),'ghost'):null,
     ['Completed','Not available'].includes(o.status)?btn(o.handoverStatus?'Update device handover':(o.status==='Completed'?'Record client collection':'Record device return'),()=>recordHandover(j,o),'subtle'):null,
     o.status==='Completed'&&!o.handoverStatus?btn('WhatsApp pickup reminder',()=>openPickupWhatsApp(j,o),'ghost'):null,
-    btn('Staff controls',()=>issueOutcome(j),'ghost')),el('p',{class:'muted outcome-share-hint'},'On phones that support file sharing, the receipt PNG and full message open together in the share sheet. On PCs, the complete message is prepared and the PNG downloads for attachment.')));
+    btn('Open client view',()=>openClientView(j),'subtle'),btn(clientViewEnabled(j)?'Turn off client view':'Enable client view',()=>toggleClientView(j),'ghost'),btn('Send client update',()=>clientUpdateForm(j),'ghost'),btn('Staff controls',()=>issueOutcome(j),'ghost')),el('p',{class:'muted outcome-share-hint'},'On phones that support file sharing, the receipt PNG and full message open together in the share sheet. On PCs, the complete message is prepared and the PNG downloads for attachment.')));
 }
 function deleteJob(j){
   const invoiceCount=state.invoices.filter(i=>i.jobId===j.id).length,receiptCount=j.outcomes?.length||0;
@@ -537,10 +553,10 @@ function deleteJob(j){
   if(!save()){state.jobs=previousJobs;state.invoices=previousInvoices;toast('Could not delete the job. Browser storage may be unavailable.');return}
   render();toast('Job and linked records deleted');
 }
-function jobTable(jobs){return table(['Device','Customer','Status','Received','Time in process',''],jobs.map(j=>[
-  j.model,j.customer,badge(j.status),j.date,serviceTimerBar(j),el('div',{class:'row-actions'},btn('Intake receipt',()=>receiptDetail(j),'ghost'),
+function jobTable(jobs){return table(['Device','Customer','Status','Received','Time in process','Client views',''],jobs.map(j=>[
+  j.model,j.customer,badge(j.status),j.date,serviceTimerBar(j),String(Number(j.clientViewViews)||0)+' local opens',el('div',{class:'row-actions'},btn('Intake receipt',()=>receiptDetail(j),'ghost'),
     btn('Issue outcome',()=>issueOutcome(j),'subtle'),j.outcomes?.length?btn('Latest outcome',()=>outcomeDetail(j,j.outcomes[j.outcomes.length-1]),'ghost'):null,
-    btn('Edit',()=>jobForm(j),'ghost'),btn('Invoice',()=>invoiceForm(j),'ghost'),btn('Delete',()=>deleteJob(j),'danger'))
+    btn('Open client view',()=>openClientView(j),'subtle'),btn(clientViewEnabled(j)?'Turn off client view':'Enable client view',()=>toggleClientView(j),'ghost'),btn('Send client update',()=>clientUpdateForm(j),'ghost'),btn('Edit',()=>jobForm(j),'ghost'),btn('Invoice',()=>invoiceForm(j),'ghost'),btn('Delete',()=>deleteJob(j),'danger'))
 ]));}
 function durationLabel(minutes){const value=Math.max(0,Math.ceil(Number(minutes)||0)),hours=Math.floor(value/60),mins=value%60;return hours?hours+'h '+String(mins).padStart(2,'0')+'m':value+'m'}
 function serviceTimerBar(job){
@@ -552,10 +568,10 @@ function serviceTimerBar(job){
   wrap.setAttribute('aria-label','Service timer for '+job.model);
   const paint=()=>{
     const elapsed=Math.max(0,Date.now()-start),ratio=Math.min(1,elapsed/target),percent=Math.round(ratio*100),late=elapsed-target;
-    const tone=stopped?'stopped':complete?'complete':elapsed>=target?'late':elapsed>=target*.75?'warning':'ontrack';
+    const tone=stopped?'stopped':complete?'complete':elapsed>=target?'approval':elapsed>=target*.75?'warning':'ontrack';
     wrap.className='service-timer '+tone;fill.style.width=(complete?100:percent)+'%';track.setAttribute('aria-valuemin','0');track.setAttribute('aria-valuemax','100');track.setAttribute('aria-valuenow',String(complete?100:percent));
-    state.textContent=stopped?'Timer stopped':complete?'Service completed':late>=0?'Out of time':tone==='warning'?'Almost due':'In process';
-    detail.textContent=stopped?'Service is no longer in progress':complete?'Completed in '+durationLabel(elapsed/60000)+' · target '+durationLabel(target/60000):late>=0?durationLabel(elapsed/60000)+' elapsed · '+durationLabel(late/60000)+' over':durationLabel(elapsed/60000)+' elapsed · '+durationLabel((target-elapsed)/60000)+' remaining';
+    state.textContent=stopped?'Timer stopped':complete?'Service completed':late>=0?'Waiting for admin approval':tone==='warning'?'Almost due':'In process';
+    detail.textContent=stopped?'Service is no longer in progress':complete?'Completed in '+durationLabel(elapsed/60000)+' · target '+durationLabel(target/60000):late>=0?'Out of time · '+durationLabel(late/60000)+' over':durationLabel(elapsed/60000)+' elapsed · '+durationLabel((target-elapsed)/60000)+' remaining';
     track.setAttribute('aria-valuetext',state.textContent+' · '+detail.textContent);
   };
   timerPainters.push(paint);paint();return wrap;
@@ -564,7 +580,7 @@ function jobsView(){
   const q=el('input',{type:'search',placeholder:'Search jobs or customers'}),s=el('select',{},el('option',{value:''},'All statuses'),statuses.map(x=>el('option',{value:x},x))),list=el('div');
   const draw=()=>{const term=q.value.toLowerCase(),rows=[...state.jobs].reverse().filter(j=>[j.customer,j.model,j.serviceType,j.issue].join(' ').toLowerCase().includes(term)&&(!s.value||j.status===s.value));list.replaceChildren(rows.length?jobTable(rows):empty('No matching jobs','Add a repair job or change the filters.'))};
   q.oninput=draw;s.onchange=draw;draw();
-  return el('div',{},heading('Repair jobs','Track devices from intake to collection.',btn('+ New repair job',()=>jobForm())),panel('Job register',el('div',{},el('div',{class:'toolbar'},q,s),list)));
+  return el('div',{},heading('Repair jobs','Track devices from intake to collection.',btn('+ New repair job',()=>jobForm())),el('div',{class:'notice'},'Client views are private to one job and update across tabs in this browser. A client’s separate phone needs shared cloud storage; WhatsApp updates can still be prepared for you to send.'),panel('Job register',el('div',{},el('div',{class:'toolbar'},q,s),list)));
 }
 const promoDesigns=[
   {id:'emerald-signature',name:'Emerald signature',layout:'signature',palette:'emerald'},
@@ -844,6 +860,43 @@ function downloadBackup(){
   const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob);
   const a=el('a',{href:url,download:'softwaresoft-device-desk-'+today()+'.json'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
+const adminIterations=150000;
+function makeAdminSalt(){const bytes=new Uint8Array(16);if(!globalThis.crypto?.getRandomValues)throw Error('Secure password storage is unavailable in this browser.');globalThis.crypto.getRandomValues(bytes);return [...bytes].map(v=>v.toString(16).padStart(2,'0')).join('')}
+async function adminPasswordDigest(password,salt,iterations=adminIterations){
+  if(!globalThis.crypto?.subtle)throw Error('Secure password storage needs HTTPS or a modern browser.');
+  const saltBytes=Uint8Array.from(String(salt).match(/.{2}/g)||[],hex=>parseInt(hex,16));
+  const key=await globalThis.crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveBits']);
+  const bits=await globalThis.crypto.subtle.deriveBits({name:'PBKDF2',salt:saltBytes,iterations,hash:'SHA-256'},key,256);
+  return [...new Uint8Array(bits)].map(v=>v.toString(16).padStart(2,'0')).join('');
+}
+async function verifyAdminPassword(password){
+  const auth=state.settings.adminAuth;if(!auth?.hash||!auth.salt)return false;
+  try{return await adminPasswordDigest(password,auth.salt,auth.iterations||adminIterations)===auth.hash}catch{return false}
+}
+async function unlockAdmin(password){if(!await verifyAdminPassword(password))return false;adminUnlocked=true;render();return true}
+async function saveAdminPassword(password,currentPassword=''){
+  if(state.settings.adminAuth?.hash&&!await verifyAdminPassword(currentPassword))return false;
+  const previous=state.settings.adminAuth;
+  try{const salt=makeAdminSalt(),hash=await adminPasswordDigest(password,salt);state.settings={...state.settings,adminAuth:{salt,hash,iterations:adminIterations}};if(!save()){state.settings={...state.settings,adminAuth:previous};return false}return true}catch(error){toast(error.message||'Could not create the administrator password.');return false}
+}
+function adminPasswordForm(){
+  const existing=Boolean(state.settings.adminAuth?.hash),current=existing?field('Current administrator password','currentPassword','','password',{required:true}):null;
+  const next=field('New administrator password','newPassword','','password',{required:true}),again=field('Confirm password','confirmPassword','','password',{required:true}),error=el('p',{class:'muted',role:'alert'});
+  const f=el('form',{},el('div',{class:'notice'},'This password locks the staff workspace on this browser. Choose at least 8 characters.'),el('div',{class:'fields'},current,next,again),error,el('div',{class:'form-actions'},btn('Cancel',closeModal,'ghost'),el('button',{type:'submit'},existing?'Update password':'Create password')));
+  f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f));if(d.newPassword.length<8){error.textContent='Use at least 8 characters.';return}if(d.newPassword!==d.confirmPassword){error.textContent='The passwords do not match.';return}if(!await saveAdminPassword(d.newPassword,d.currentPassword||'')){error.textContent=existing?'Current password is incorrect, or the password could not be saved.':'Could not save the password in this browser.';return}closeModal();lockAdmin();toast('Administrator password enabled')};
+  openModal(existing?'Change administrator password':'Create administrator password',f);
+}
+function lockAdmin(){if(!state.settings.adminAuth?.hash){toast('Create an administrator password first.');return}adminUnlocked=false;render()}
+function adminUnlockView(){
+  const password=el('input',{type:'password',autocomplete:'current-password',placeholder:'Administrator password','aria-label':'Administrator password',required:true}),error=el('p',{class:'muted',role:'alert'});
+  const f=el('form',{},el('section',{class:'panel admin-lock-card'},el('div',{class:'eyebrow'},'Staff workspace'),el('h1',{},'Administrator access'),el('p',{class:'lead'},'Enter your password to open client and job records.'),el('div',{class:'field'},el('label',{},'Password',password)),error,el('div',{class:'form-actions'},el('button',{type:'submit'},'Unlock workspace'))));
+  f.onsubmit=async e=>{e.preventDefault();if(await unlockAdmin(password.value))toast('Workspace unlocked');else{error.textContent='Password not correct.';password.select()}};
+  return f;
+}
+function adminAccessPanel(){
+  const enabled=Boolean(state.settings.adminAuth?.hash);
+  return panel('Administrator access',el('div',{},el('p',{class:'lead'},enabled?'Administrator password is enabled for this browser.':'Create a password to lock the staff workspace when it is reopened.'),el('p',{class:'muted'},'The password is stored as a salted hash. It locks the staff interface; local browser data and exported backups are not encrypted.'),el('div',{class:'form-actions'},btn(enabled?'Change administrator password':'Create administrator password',adminPasswordForm,'ghost'),enabled?btn('Lock staff workspace',lockAdmin,'subtle'):null)));
+}
 function settingsView(){
   const settingsForm=el('form',{},el('div',{class:'fields'},field('Business name','business',state.settings.business,'text',{required:true}),
     field('Business WhatsApp for client ratings','businessWhatsApp',state.settings.businessWhatsApp||'','tel',{placeholder:'International format, e.g. +237 6xx xxx xxx'}),
@@ -853,7 +906,7 @@ function settingsView(){
   settingsForm.onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(settingsForm));if(d.businessWhatsApp&&!whatsappDigits(d.businessWhatsApp)){toast('Enter a valid business WhatsApp number with country code');return}state.settings={...state.settings,business:d.business,businessWhatsApp:d.businessWhatsApp||'',currency:d.currency,theme:d.theme};applyTheme();if(save())toast('Settings saved');render()};
   const pickupSettings=el('div',{},el('p',{class:'lead'},'Set an expected pickup time on a completed service receipt. Device Desk reminds you one hour before, then flags it as uncollected and prepares a WhatsApp follow-up.'),el('p',{class:'muted'},'Browser notifications work while Device Desk is open. If a reminder is missed or notifications are off, the desk shows it when opened again. WhatsApp follow-ups open with a message ready; they are not sent automatically.'),el('p',{class:'muted'},'Uncollected completed phones: '+pickupReminderEntries().length),btn(state.settings.pickupNotifications&&'Notification'in window&&Notification.permission==='granted'?'Browser notifications enabled':'Enable browser notifications',enablePickupNotifications,state.settings.pickupNotifications?'subtle':'ghost'));
   return el('div',{class:'settings-grid'},heading('Settings','Manage your workspace and backups.'),
-    panel('Business details',settingsForm),panel('Pickup reminders',pickupSettings),panel('Backup and restore',el('div',{},el('p',{class:'lead'},'Backups contain customer and business records. Keep them in a private location. Restoring replaces this browser’s workspace.'),
+    panel('Business details',settingsForm),adminAccessPanel(),panel('Pickup reminders',pickupSettings),panel('Backup and restore',el('div',{},el('p',{class:'lead'},'Backups contain customer and business records. Keep them in a private location. Restoring replaces this browser’s workspace.'),
       el('div',{class:'form-actions'},btn('Export backup',downloadBackup,'ghost'),btn('Restore backup',()=>$('restoreInput').click())))));
 }
 $('restoreInput').onchange=async e=>{
@@ -861,14 +914,15 @@ $('restoreInput').onchange=async e=>{
   try{
     const imported=JSON.parse(await file.text());if(!validState(imported))throw Error('Invalid backup');
     if(!confirm('Replace this browser’s current workspace with the selected backup?'))return;
-    state={...imported,settings:{...imported.settings,theme:imported.settings.theme||'dark'},promos:imported.promos||[]};applyTheme();const saved=save();render();if(saved)toast('Backup restored');
+    state={...imported,settings:{...imported.settings,theme:imported.settings.theme||'dark'},promos:imported.promos||[]};adminUnlocked=!state.settings.adminAuth?.hash;applyTheme();const saved=save();render();if(saved)toast('Backup restored');
   }catch{toast('Could not restore this file. Select a Device Desk JSON backup.')}
 };
 function render(){
-  timerPainters=[];applyTheme();nav();const views={'Dashboard':dashboard,'Phone catalog':catalogView,'Services':servicesView,'Repair jobs':jobsView,'Collection log':collectionLogView,'Service promos':promosView,'Invoices':invoicesView,'Update resources':resourcesView,'Settings':settingsView};
+  timerPainters=[];applyTheme();if(!adminUnlocked){document.body.classList.add('admin-locked');$('nav').replaceChildren();$('crumb').textContent='Workspace / Locked';$('main').replaceChildren(adminUnlockView());return}document.body.classList.remove('admin-locked');nav();const views={'Dashboard':dashboard,'Phone catalog':catalogView,'Services':servicesView,'Repair jobs':jobsView,'Collection log':collectionLogView,'Service promos':promosView,'Invoices':invoicesView,'Update resources':resourcesView,'Settings':settingsView};
   const view=views[current]();$('main').replaceChildren(view);
   if(!storageOK)$('main').prepend(el('div',{class:'notice'},'Browser storage could not be read or saved. Export a backup before closing.'));
 }
+window.addEventListener?.('storage',event=>{if(event.key!==storageKey)return;try{const parsed=event.newValue?JSON.parse(event.newValue):fresh();if(!validState(parsed))return;const oldHash=state.settings.adminAuth?.hash,newHash=parsed.settings.adminAuth?.hash;if(newHash&&newHash!==oldHash)adminUnlocked=false;else if(!newHash)adminUnlocked=true;state={...parsed,settings:{...parsed.settings,theme:parsed.settings.theme||'dark'},promos:parsed.promos||[]};applyTheme();render();checkPickupReminders()}catch{}});
 function quickFind(){navigate('Phone catalog');$('main').firstElementChild?.focusSearch?.()}
 $('quickFind').onclick=quickFind;
 $('menuToggle').onclick=()=>document.body.classList.toggle('nav-open');
