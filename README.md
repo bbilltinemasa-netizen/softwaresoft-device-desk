@@ -52,7 +52,11 @@ Apple update links open official resources.
 
 ## Activate private client links
 
-1. In the Supabase SQL Editor, run `supabase/migrations/20261229_client_portals.sql` in the Device Desk project. This creates the private table and restricted database functions.
+On the Windows PC used for setup, run `Activate-ClientPortal.ps1` in PowerShell. It opens Supabase sign-in, applies the private database migration, sets a random staff key and deploys the function. The official Supabase CLI is expected in the adjacent `supabase-cli` folder, or can be supplied with `-SupabaseCli`. After successful setup, the script copies the staff key to the clipboard. Paste it into Device Desk Settings under Client progress links and save. The key is protected with Windows user encryption on the setup PC.
+
+Alternatively, use the dashboard steps below.
+
+1. In the Supabase SQL Editor, run `supabase/migrations/20261229000000_client_portals.sql` in the Device Desk project. This creates the private table and restricted database functions.
 2. Deploy `supabase/functions/client-portal` to the same project with JWT verification disabled as specified in `supabase/config.toml`. The function checks the private link token for reads and a staff sync key for writes.
 3. Set a random staff sync key of at least 32 characters as the Edge Function secret `PORTAL_ADMIN_KEY`. Keep it private. Enter the same key in Device Desk Settings under Client progress links on each staff browser.
 4. Enable a job’s client view, then select Share client link and open the registered client’s WhatsApp chat. The link opens that job’s live page. Staff can turn it off. The database enforces 10 enabled views across the project.
