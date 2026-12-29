@@ -30,3 +30,30 @@
 @container (max-width:650px){.job-cards.compact{grid-template-columns:1fr}}
 @media(max-width:600px){.desk-dashboard{gap:20px}.desk-welcome{padding:19px 16px;gap:13px}.desk-welcome-actions{width:100%}.desk-welcome-actions button{flex:1}.desk-stats,.desk-shortcuts{gap:8px}.desk-stat{padding:12px}.desk-shortcut{padding:10px;gap:7px;flex-direction:column}.desk-shortcut .icon{padding:6px}.desk-shortcut small{font-size:11px}.desk-section-head h2{font-size:19px}.job-cards.compact{grid-template-columns:1fr}.job-card{padding:13px}.job-card-actions{width:100%}.job-card-actions button{flex:1;min-height:42px}.desk-filters{flex-wrap:wrap}.desk-filters input,.desk-filters select{width:100%}.job-action-list{grid-template-columns:1fr}}
 @media print{.receipt-actions{display:none!important}}
+
+/* The desk menu occupies space only while it is open. */
+:root{--desk-header-height:62px;--desk-menu-width:252px}
+.desk-topbar{height:var(--desk-header-height);position:sticky;top:0;z-index:5;justify-content:flex-start;gap:14px;padding-inline:clamp(12px,3vw,42px)}
+.desk-topbar .top-actions{margin-left:auto;gap:10px}
+.desk-menu-toggle{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;background:var(--panel2);color:var(--text);border:1px solid var(--line);white-space:nowrap}
+.desk-menu-toggle span:first-child{font-size:19px;line-height:1}.desk-menu-toggle[aria-expanded=true]{border-color:#398258;color:var(--green)}
+body .sidebar{display:none;transform:none;transition:none;position:fixed;inset:var(--desk-header-height) auto 0 0;width:var(--desk-menu-width);overflow-y:auto;z-index:3}
+body .shell{margin-left:0;transition:none}
+body.desk-menu-expanded .sidebar{display:flex;transform:none}
+body.desk-menu-expanded .shell{margin-left:var(--desk-menu-width)}
+body.admin-locked .sidebar,body.admin-locked .desk-topbar{display:none}
+body.admin-locked .shell{margin-left:0}
+@media(min-width:901px) and (max-width:1150px){:root{--desk-menu-width:210px}body .sidebar{padding-inline:12px}}
+@media(min-width:601px) and (max-width:900px){:root{--desk-menu-width:200px}body .sidebar{padding-inline:12px}.sidebar .navitem{gap:8px;padding:10px 8px}}
+@media(max-width:600px){
+  body.desk-menu-expanded .sidebar{position:relative;inset:auto;width:100%;max-height:48vh;padding:12px 16px;overflow:auto;border-right:0;border-bottom:1px solid var(--line);box-shadow:none}
+  body.desk-menu-expanded .shell{margin-left:0}
+  .sidebar .identity strong{font-size:19px}.sidebar .identity small{font-size:8px}.sidebar .mark{width:42px;height:34px}
+  .sidebar .product{margin:10px 0 6px;font-size:14px}.sidebar .product span,.sidebar .side-bottom{display:none}
+  .sidebar nav{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.sidebar .navitem{padding:9px;min-height:42px;gap:7px;font-size:13px}
+}
+@media(max-width:600px){
+  .desk-topbar{gap:8px;padding-inline:9px}.desk-menu-toggle{padding:8px 10px;gap:5px}.desk-topbar .top-actions{gap:5px}
+  .desk-topbar #crumb{display:none}.desk-topbar .linkbutton,.desk-topbar .ghost{font-size:12px;padding:8px 9px}.desk-topbar kbd{display:none}
+  .sidebar nav{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

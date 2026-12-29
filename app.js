@@ -73,7 +73,7 @@ function btn(label,fn,cls=''){return el('button',{type:'button',class:cls,onclic
 function money(v){return new Intl.NumberFormat('en',{style:'currency',currency:state.settings.currency,maximumFractionDigits:['XAF','XOF','NGN'].includes(state.settings.currency)?0:2}).format(number(v))}
 function total(lines){return lines.reduce((a,l)=>a+number(l.qty)*number(l.price),0)}
 let jobRegisterFilter='All';
-function navigate(name,filter='All'){current=name;if(name==='Repair jobs')jobRegisterFilter=filter;document.body.classList.remove('nav-open');render()}
+function navigate(name,filter='All'){current=name;if(name==='Repair jobs')jobRegisterFilter=filter;if(deskCompactMenu.matches)setDeskMenu(false);render()}
 function nav(){
   $('nav').replaceChildren(...Object.keys(paths).map(name=>{
     const b=el('button',{type:'button',class:'navitem'+(current===name?' active':''),onclick:()=>navigate(name)},icon(name),name);
@@ -1031,7 +1031,22 @@ function render(){
 window.addEventListener?.('storage',event=>{if(event.key!==storageKey)return;try{const parsed=event.newValue?JSON.parse(event.newValue):fresh();if(!validState(parsed))return;const oldHash=state.settings.adminAuth?.hash,newHash=parsed.settings.adminAuth?.hash;if(newHash&&newHash!==oldHash)adminUnlocked=false;else if(!newHash)adminUnlocked=true;state={...parsed,settings:{...parsed.settings,theme:parsed.settings.theme||'dark'},promos:parsed.promos||[]};applyTheme();render();checkPickupReminders()}catch{}});
 function quickFind(){navigate('Phone catalog');$('main').firstElementChild?.focusSearch?.()}
 $('quickFind').onclick=quickFind;
-$('menuToggle').onclick=()=>document.body.classList.toggle('nav-open');
+const deskCompactMenu=window.matchMedia('(max-width: 900px)');
+const deskMenuPreference='softwaresoft.deviceDesk.menuExpanded.v1';
+function setDeskMenu(expanded,remember=false){
+  document.body.classList.toggle('desk-menu-expanded',expanded);
+  $('menuToggle').setAttribute('aria-expanded',String(expanded));
+  $('menuToggle').setAttribute('aria-label',expanded?'Close desk menu':'Open desk menu');
+  if(remember&&!deskCompactMenu.matches){try{localStorage.setItem(deskMenuPreference,String(expanded))}catch{}}
+}
+function restoreDeskMenu(){
+  let expanded=!deskCompactMenu.matches;
+  if(expanded){try{const saved=localStorage.getItem(deskMenuPreference);if(saved!==null)expanded=saved==='true'}catch{}}
+  setDeskMenu(expanded);
+}
+restoreDeskMenu();
+deskCompactMenu.addEventListener('change',restoreDeskMenu);
+$('menuToggle').onclick=()=>setDeskMenu(!document.body.classList.contains('desk-menu-expanded'),true);
 document.addEventListener('keydown',e=>{if(e.key==='/'&&!$('modal').open&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)){e.preventDefault();quickFind()}});
 render();
 refreshFirmwareFeed();
