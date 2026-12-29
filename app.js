@@ -347,19 +347,31 @@ function shareClientSnapshot(j){
 }
 function clientLinkOptions(j){
   const snapshot=clientSnapshotUrl(j);
-  openModal('Client progress link',el('div',{class:'share-panel'},el('p',{class:'notice'},'Live cloud sync is unavailable. You can share a progress snapshot now.'),
+  openModal('Client progress link',el('div',{class:'share-panel'},el('p',{class:'notice'},'Live tracking needs the Supabase client portal deployed and the staff sync key saved in Settings. You can share a progress snapshot now.'),
+    el('p',{class:'muted'},'On the setup PC, run Activate-ClientPortal.cmd from the Device Desk folder, complete Supabase sign-in, then save the copied staff sync key in Settings.'),
     el('p',{class:'muted'},'A snapshot opens on the client’s phone. It stays as shared and cannot be switched off after sending. Send a new snapshot when the job changes.'),
     el('p',{class:'muted'},'Anyone with the snapshot link can read its included details. Photos are excluded.'),
     el('div',{class:'share-actions'},snapshot?el('a',{class:'linkbutton',href:snapshot,target:'_blank',rel:'noopener noreferrer'},'Preview snapshot'):null,btn('Share snapshot on WhatsApp',()=>shareClientSnapshot(j),'share-primary'),btn('Set up live links',()=>{closeModal();navigate('Settings')},'ghost'))));
 }
 function newPortalToken(){const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);return btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function clientPortalPayload(j){return {business:state.settings.business||'softwaresoft',currency:j.receiptCurrency||state.settings.currency||'XAF',customer:j.customer||'',model:j.model||'',serviceType:j.serviceType||'',issue:j.issue||'',receiptNumber:j.receiptNumber||'',date:j.date||'',status:j.status||'Received',labor:number(j.labor),deposit:number(j.deposit),receiptCurrency:j.receiptCurrency||state.settings.currency||'XAF',serviceDurationMinutes:number(j.serviceDurationMinutes),processingStartedAt:j.processingStartedAt||'',statusHistory:(j.statusHistory||[]).map(x=>({status:x.status||'',date:x.date||'',at:x.at||''})),clientUpdates:(j.clientUpdates||[]).map(x=>({message:x.message||'',date:x.date||'',at:x.at||''})),outcomes:(j.outcomes||[]).filter(x=>!x.superseded).map(x=>({status:x.status||'',message:x.message||'',date:x.date||'',photo:x.photo||''}))}}
-async function portalRequest(body){if(!portalConfig.endpoint||!portalConfig.publishableKey)throw Error('Client portal project settings are missing.');const response=await fetch(portalConfig.endpoint,{method:'POST',headers:{'Content-Type':'application/json','apikey':portalConfig.publishableKey},body:JSON.stringify(body)});let data={};try{data=await response.json()}catch{}if(!response.ok)throw Error(data.error||'Cloud portal request failed.');return data}
+async function portalRequest(body){if(!portalConfig.endpoint||!portalConfig.publishableKey)throw Error('Client portal project settings are missing.');const response=await fetch(portalConfig.endpoint,{method:'POST',headers:{'Content-Type':'application/json','apikey':portalConfig.publishableKey},body:JSON.stringify(body)});let data={};try{data=await response.json()}catch{}if(!response.ok)throw Error(data.code==='NOT_FOUND'?'The live client portal function has not been deployed yet.':data.error||'Cloud portal request failed.');return data}
 async function refreshPortalCounts(){if(!adminUnlocked||!portalAdminKey||document.visibilityState==='hidden')return;let changed=false;for(const j of state.jobs.filter(x=>x.clientPortalToken&&clientViewEnabled(x))){try{const data=await portalRequest({action:'poll',token:j.clientPortalToken});const count=Number(data.viewCount)||0;if(j.clientViewViews!==count){j.clientViewViews=count;changed=true}for(const label of document.querySelectorAll('[data-portal-count]'))if(label.getAttribute('data-portal-count')===j.id)label.textContent=count+' views'}catch{}}if(changed){try{localStorage.setItem(storageKey,JSON.stringify(state))}catch{}}}
 async function syncClientPortal(j,enabled=clientViewEnabled(j),quiet=false){if(!portalAdminKey){if(!quiet)toast('Set the staff sync key in Settings before creating a live client link.');return false}const created=!j.clientPortalToken;if(created)j.clientPortalToken=newPortalToken();try{const data=await portalRequest({action:'sync',token:j.clientPortalToken,adminKey:portalAdminKey,enabled,payload:clientPortalPayload(j)});j.clientViewViews=Number(data.viewCount)||0;try{localStorage.setItem(storageKey,JSON.stringify(state))}catch{}return true}catch(error){if(created)delete j.clientPortalToken;if(!quiet)toast(error.message||'Could not sync this client view.');return false}}
 function queuePortalSync(){if(!portalAdminKey||!state.jobs.some(j=>j.clientPortalToken))return;if(portalSyncBusy){portalSyncPending=true;return}clearTimeout(portalSyncTimer);portalSyncTimer=setTimeout(async()=>{portalSyncBusy=true;try{for(const j of state.jobs.filter(x=>x.clientPortalToken))await syncClientPortal(j,clientViewEnabled(j),true)}finally{portalSyncBusy=false;if(portalSyncPending){portalSyncPending=false;queuePortalSync()}}},900)}
 async function openClientView(j){if(!clientViewEnabled(j)){toast('Enable this client view first.');return}if(!portalAdminKey){clientLinkOptions(j);return}if(!await syncClientPortal(j,true)){clientLinkOptions(j);return}save();openModal('Client progress page',el('div',{},el('p',{class:'muted'},'Open the private page for this device.'),el('a',{class:'linkbutton',href:clientViewUrl(j),target:'_blank',rel:'noopener noreferrer'},'Open private page')));render()}
 async function shareClientView(j){if(!clientViewEnabled(j)){toast('Enable this client view first.');return}if(!portalAdminKey){clientLinkOptions(j);return}if(!await syncClientPortal(j,true)){clientLinkOptions(j);return}save();const link=clientViewUrl(j);openWhatsAppShare({title:'Share client progress link',number:j.contact||'',message:'Hello '+(j.customer||'')+', your private '+(j.model||'device')+' service progress page is ready. Open this link to follow updates: '+link});render()}
+async function shareOrEnableClientTracking(j){
+  if(!portalAdminKey){clientLinkOptions(j);return}
+  const wasEnabled=clientViewEnabled(j);
+  if(!wasEnabled&&enabledClientViewCount()>=clientViewLimit){toast('All 10 client views are in use. Turn off another view first.');return}
+  const previous=j.clientViewEnabled;j.clientViewEnabled=true;
+  if(!await syncClientPortal(j,true)){j.clientViewEnabled=previous;clientLinkOptions(j);return}
+  if(!save()){toast('Could not save the client tracking link in this browser.');return}
+  const link=clientViewUrl(j);
+  openWhatsAppShare({title:'Send client progress link',number:j.contact||'',message:'Hello '+(j.customer||'')+', you can follow the progress of your '+(j.model||'device')+' service using your private link: '+link});
+  render();
+}
 async function toggleClientView(j){const previous=j.clientViewEnabled,next=!clientViewEnabled(j);if(next&&enabledClientViewCount()>=clientViewLimit){toast('Client view limit reached: turn off another client view before enabling this one.');return}if(j.clientPortalToken&&!portalAdminKey){toast('Set the staff sync key before changing this live view.');navigate('Settings');return}if(j.clientPortalToken&&!await syncClientPortal(j,next))return;j.clientViewEnabled=next;if(!save()){j.clientViewEnabled=previous;toast('Could not update client view access.');return}if($('modal').open)closeModal();render();toast(next?'Client view enabled':'Client view turned off')}
 function clientUpdateForm(j){
   const message=el('textarea',{maxlength:1200,placeholder:'Write a clear update for this client, such as parts ordered or current service progress.'}),error=el('p',{class:'muted',role:'alert'});
@@ -654,6 +666,7 @@ function jobActionMenu(j){
       ...(j.outcomes?.length?[['Latest outcome receipt','View or share the latest result',()=>outcomeDetail(j,j.outcomes.at(-1))]]:[]),
       ['Invoice','Create or open the service invoice',()=>invoiceForm(j)]]),
     group('Client communication',[
+      ['Send tracking link','Enable live progress and prepare the client’s WhatsApp chat',()=>shareOrEnableClientTracking(j)],
       ['Client view','Open the client progress page',()=>openClientView(j)],
       ['Share client link','Send progress through WhatsApp',()=>shareClientView(j)],
       ['Send client update','Write a message for the client',()=>clientUpdateForm(j)],
@@ -674,7 +687,7 @@ function jobCards(jobs,compact=false){
     el('div',{class:'job-card-head'},el('div',{class:'job-card-title'},el('strong',{},j.model||'Device'),el('small',{},j.customer+' · '+(j.receiptNumber||'No receipt number'))),jobStatusBadge(j.status)),
     el('p',{class:'job-card-service'},jobServiceLabel(j)),serviceTimerBar(j),
     el('div',{class:'job-card-foot'},el('span',{class:'job-view-count','data-portal-count':j.id},String(Number(j.clientViewViews)||0)+' views'),
-      el('div',{class:'job-card-actions'},btn('Intake receipt',()=>receiptDetail(j),'ghost'),btn('Issue receipt',()=>issueOutcome(j),'desk-primary'),btn('More',()=>jobActionMenu(j),'ghost'))))));
+      el('div',{class:'job-card-actions'},btn('Intake receipt',()=>receiptDetail(j),'ghost'),btn('Issue receipt',()=>issueOutcome(j),'desk-primary'),btn('Client tracking',()=>shareOrEnableClientTracking(j),'subtle'),btn('More',()=>jobActionMenu(j),'ghost'))))));
 }
 function jobsView(){
   const q=el('input',{type:'search',placeholder:'Search device, client or service','aria-label':'Search jobs'}),s=el('select',{'aria-label':'Filter jobs'},[...new Set(['All','Active','Ready','Overdue',...statuses])].map(x=>el('option',{value:x},x==='All'?'All jobs':x))),list=el('div');
