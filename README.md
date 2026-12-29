@@ -52,6 +52,8 @@ Apple update links open official resources.
 
 ## Activate private client links
 
+When cloud sync is unavailable, **Share client link** offers a progress snapshot. Its link contains the displayed job details and opens on another device without cloud setup. Anyone with the link can read it. Snapshots exclude photos, cannot be revoked, and do not change after sharing. Send a new snapshot for later updates. Live links require the setup below.
+
 On the Windows PC used for setup, double-click `Activate-ClientPortal.cmd` in the app folder. Complete the Supabase sign-in in your browser and enter its verification code into the setup window. Keep the window open until setup finishes. It applies the private database migration, sets a random staff key and deploys the function. The official Supabase CLI is expected in the adjacent `supabase-cli` folder, or can be supplied to `Activate-ClientPortal.ps1` with `-SupabaseCli`. After successful setup, the script copies the staff key to the clipboard. Paste it into Device Desk Settings under Client progress links and save. The key is protected with Windows user encryption on the setup PC.
 
 Alternatively, use the dashboard steps below.
