@@ -74,7 +74,24 @@ function btn(label,fn,cls=''){return el('button',{type:'button',class:cls,onclic
 function money(v){return new Intl.NumberFormat('en',{style:'currency',currency:state.settings.currency,maximumFractionDigits:['XAF','XOF','NGN'].includes(state.settings.currency)?0:2}).format(number(v))}
 function total(lines){return lines.reduce((a,l)=>a+number(l.qty)*number(l.price),0)}
 let jobRegisterFilter='All';
-function navigate(name,filter='All'){current=name;if(name==='Repair jobs')jobRegisterFilter=filter;if(deskCompactMenu.matches)setDeskMenu(false);render()}
+let deskHistoryDepth=0,deskHistoryAvailable=false;
+const deskTrail=[];
+function navigate(name,filter='All'){
+  const nextFilter=name==='Repair jobs'?filter:'All';
+  if(name!==current||(name==='Repair jobs'&&nextFilter!==jobRegisterFilter)){
+    deskTrail.push({name:current,filter:jobRegisterFilter});deskHistoryDepth++;
+    if(deskHistoryAvailable){try{history.pushState({deviceDesk:true,depth:deskHistoryDepth,name,filter:nextFilter},'')}catch{deskHistoryAvailable=false}}
+  }
+  current=name;if(name==='Repair jobs')jobRegisterFilter=nextFilter;
+  if(deskCompactMenu.matches)setDeskMenu(false);render();window.scrollTo(0,0);
+}
+function updateDeskBack(){const back=$('deskBack');if(back)back.disabled=deskHistoryDepth===0}
+function goDeskBack(){
+  if(!deskHistoryDepth)return;
+  if(deskHistoryAvailable){history.back();return}
+  const previous=deskTrail.pop();deskHistoryDepth=Math.max(0,deskHistoryDepth-1);
+  if(previous){current=previous.name;jobRegisterFilter=previous.filter;render();window.scrollTo(0,0)}
+}
 function nav(){
   $('nav').replaceChildren(...Object.keys(paths).map(name=>{
     const b=el('button',{type:'button',class:'navitem'+(current===name?' active':''),onclick:()=>navigate(name)},icon(name),name);
@@ -1097,6 +1114,7 @@ $('restoreInput').onchange=async e=>{
   }catch{toast('Could not restore this file. Select a Device Desk JSON backup.')}
 };
 function render(){
+  updateDeskBack();
   timerPainters=[];applyTheme();if(!adminUnlocked){document.body.classList.add('admin-locked');$('nav').replaceChildren();$('crumb').textContent='Workspace / Locked';$('main').replaceChildren(adminUnlockView());return}document.body.classList.remove('admin-locked');nav();const views={'Dashboard':dashboard,'Phone catalog':catalogView,'Services':servicesView,'Repair jobs':jobsView,'Service calendar':serviceCalendarView,'Collection log':collectionLogView,'Service promos':promosView,'Invoices':invoicesView,'Update resources':resourcesView,'Settings':settingsView};
   const view=views[current]();$('main').replaceChildren(view);
   if(!storageOK)$('main').prepend(el('div',{class:'notice'},'Browser storage could not be read or saved. Export a backup before closing.'));
@@ -1118,6 +1136,13 @@ function restoreDeskMenu(){
   setDeskMenu(expanded);
 }
 restoreDeskMenu();
+try{history.replaceState({deviceDesk:true,depth:0,name:'Dashboard',filter:'All'},'');deskHistoryAvailable=true}catch{}
+window.addEventListener('popstate',event=>{
+  const entry=event.state;if(!entry?.deviceDesk)return;
+  current=entry.name;jobRegisterFilter=entry.filter||'All';deskHistoryDepth=entry.depth||0;
+  deskTrail.length=0;if(deskCompactMenu.matches)setDeskMenu(false);render();window.scrollTo(0,0);
+});
+$('deskBack').onclick=goDeskBack;
 deskCompactMenu.addEventListener('change',restoreDeskMenu);
 $('menuToggle').onclick=()=>setDeskMenu(!document.body.classList.contains('desk-menu-expanded'),true);
 document.addEventListener('keydown',e=>{if(e.key==='/'&&!$('modal').open&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)){e.preventDefault();quickFind()}});

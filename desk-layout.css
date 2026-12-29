@@ -57,6 +57,9 @@ body.admin-locked .shell{margin-left:0}
   .desk-topbar #crumb{display:none}.desk-topbar .linkbutton,.desk-topbar .ghost{font-size:12px;padding:8px 9px}.desk-topbar kbd{display:none}
   .sidebar nav{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+.desk-back{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;background:transparent;color:var(--text);border:1px solid var(--line);white-space:nowrap;padding:8px 12px}
+.desk-back span:first-child{font-size:19px;line-height:1}.desk-back:disabled{opacity:.4}.desk-topbar .compact-label{display:none}
+@media(max-width:600px){.desk-back{padding:8px;gap:4px}.desk-topbar .wide-label{display:none}.desk-topbar .compact-label{display:inline}.desk-topbar{gap:5px}.desk-topbar .top-actions{gap:4px}}
 
 .approval-actions{display:grid;gap:9px;padding:12px;border:1px solid #a879dc;background:#a779eb18;border-radius:10px;color:#a77cdb}
 .approval-actions[hidden]{display:none}.approval-actions strong{font-size:13px}.approval-actions button{min-height:42px}
