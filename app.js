@@ -91,6 +91,34 @@ function table(headers,rows){
 }
 function openModal(title,body){$('modalTitle').textContent=title;$('modalBody').replaceChildren(body);if(!$('modal').open)$('modal').showModal()}
 function closeModal(){$('modal').close()}
+let sharePreviewUrl='',shareGeneration=0;
+function clearSharePreview(){shareGeneration++;if(sharePreviewUrl){URL.revokeObjectURL(sharePreviewUrl);sharePreviewUrl=''}}
+$('modal').addEventListener('close',clearSharePreview);
+function openWhatsAppShare({title='Share on WhatsApp',message='',number='',makeImage=null,filename='softwaresoft-receipt.png'}){
+  clearSharePreview();const generation=shareGeneration;
+  const phone=el('input',{type:'tel',value:number||'',placeholder:'+237 6xx xxx xxx','aria-label':'WhatsApp number'}),caption=el('textarea',{rows:5,'aria-label':'Message to share'});caption.value=message;
+  const error=el('p',{class:'share-help',role:'alert'}),preview=el('div',{class:'share-preview'}),actions=el('div',{class:'share-actions'});
+  const direct=el('a',{class:'linkbutton share-primary',href:'#'},'Open WhatsApp chat');
+  const updateLink=()=>{const digits=whatsappDigits(phone.value);direct.href='https://wa.me/'+(digits||'')+'?text='+encodeURIComponent(caption.value);direct.target='';error.textContent=''};
+  phone.oninput=updateLink;caption.oninput=updateLink;direct.onclick=e=>{if(phone.value.trim()&&!whatsappDigits(phone.value)){e.preventDefault();error.textContent='Enter the full number with country code.'}};updateLink();
+  const copy=btn('Copy message',async()=>{try{await navigator.clipboard.writeText(caption.value);toast('Message copied')}catch{caption.focus();caption.select();error.textContent='Copy the selected message.'}},'ghost');
+  actions.append(direct,copy);
+  if(makeImage){
+    const native=btn('Share image with WhatsApp',()=>{},'share-primary');native.disabled=true;actions.prepend(native);preview.append(el('p',{class:'share-help'},'Preparing the image…'));
+    Promise.resolve().then(makeImage).then(blob=>{
+      if(generation!==shareGeneration||!$('modal').open||!preview.isConnected)return;
+      if(!blob)throw Error('Image unavailable');
+      const file=new File([blob],filename,{type:'image/png'});clearSharePreview();sharePreviewUrl=URL.createObjectURL(blob);
+      const image=el('img',{src:sharePreviewUrl,alt:'Branded image to share'});preview.replaceChildren(image,el('p',{class:'share-help'},'On iPad, choose WhatsApp in the share sheet. If the caption is missing, copy it and paste it into the chat.'));
+      if(navigator.share&&navigator.canShare?.({files:[file]})){
+        native.disabled=false;native.onclick=()=>{const sharing=navigator.share({files:[file],text:caption.value,title});sharing.catch(e=>{if(e.name!=='AbortError')error.textContent='Sharing could not open. Use the chat and save the image below.'})};
+      }else native.remove();
+      preview.append(el('a',{class:'linkbutton ghost',href:sharePreviewUrl,download:filename},'Save image'));
+    }).catch(()=>{native.remove();preview.replaceChildren(el('p',{class:'share-help'},'Image could not be prepared. You can still share the message.'))});
+  }
+  openModal(title,el('div',{class:'share-panel'},el('p',{class:'share-help'},'Open the client chat with the message ready, or choose WhatsApp from the image share sheet.'),actions,
+    el('div',{class:'field'},el('label',{},'Client WhatsApp number (optional)',phone)),el('div',{class:'field'},el('label',{},'Message',caption)),preview,error));
+}
 $('closeModal').onclick=closeModal;
 function field(label,name,value='',type='text',opts={}){
   let control;
@@ -293,12 +321,12 @@ async function refreshPortalCounts(){if(!adminUnlocked||!portalAdminKey||documen
 async function syncClientPortal(j,enabled=clientViewEnabled(j),quiet=false){if(!portalAdminKey){if(!quiet)toast('Set the staff sync key in Settings before creating a live client link.');return false}if(!j.clientPortalToken)j.clientPortalToken=newPortalToken();try{const data=await portalRequest({action:'sync',token:j.clientPortalToken,adminKey:portalAdminKey,enabled,payload:clientPortalPayload(j)});j.clientViewViews=Number(data.viewCount)||0;try{localStorage.setItem(storageKey,JSON.stringify(state))}catch{}return true}catch(error){if(!quiet)toast(error.message||'Could not sync this client view.');return false}}
 function queuePortalSync(){if(!portalAdminKey||!state.jobs.some(j=>j.clientPortalToken))return;if(portalSyncBusy){portalSyncPending=true;return}clearTimeout(portalSyncTimer);portalSyncTimer=setTimeout(async()=>{portalSyncBusy=true;try{for(const j of state.jobs.filter(x=>x.clientPortalToken))await syncClientPortal(j,clientViewEnabled(j),true)}finally{portalSyncBusy=false;if(portalSyncPending){portalSyncPending=false;queuePortalSync()}}},900)}
 async function openClientView(j){if(!clientViewEnabled(j)){toast('Enable this client view first.');return}if(!portalAdminKey){toast('Set the staff sync key in Settings before creating a live client link.');navigate('Settings');return}if(!await syncClientPortal(j,true))return;save();openModal('Client progress page',el('div',{},el('p',{class:'muted'},'Open the private page for this device.'),el('a',{class:'linkbutton',href:clientViewUrl(j),target:'_blank',rel:'noopener noreferrer'},'Open private page')));render()}
-async function shareClientView(j){if(!clientViewEnabled(j)){toast('Enable this client view first.');return}if(!await syncClientPortal(j,true))return;save();const link=clientViewUrl(j),body='Hello '+(j.customer||'')+', your private '+(j.model||'device')+' service progress page is ready. Open this link to follow updates: '+link,digits=whatsappDigits(j.contact),actions=el('div',{class:'form-actions'});if(digits)actions.append(el('a',{class:'linkbutton',href:'https://wa.me/'+digits+'?text='+encodeURIComponent(body),target:'_blank',rel:'noopener noreferrer'},'Open client WhatsApp'));actions.append(btn('Copy private link',async()=>{try{await navigator.clipboard.writeText(link);toast('Private link copied')}catch{toast('Select and copy the link below.')}},'ghost'));openModal('Share client link',el('div',{},el('p',{class:'muted'},'Share this link only with the registered client.'),el('input',{value:link,readonly:true}),actions));render()}
+async function shareClientView(j){if(!clientViewEnabled(j)){toast('Enable this client view first.');return}if(!await syncClientPortal(j,true))return;save();const link=clientViewUrl(j);openWhatsAppShare({title:'Share client progress link',number:j.contact||'',message:'Hello '+(j.customer||'')+', your private '+(j.model||'device')+' service progress page is ready. Open this link to follow updates: '+link});render()}
 async function toggleClientView(j){const previous=j.clientViewEnabled,next=!clientViewEnabled(j);if(next&&enabledClientViewCount()>=clientViewLimit){toast('Client view limit reached: turn off another client view before enabling this one.');return}if(j.clientPortalToken&&!portalAdminKey){toast('Set the staff sync key before changing this live view.');navigate('Settings');return}if(j.clientPortalToken&&!await syncClientPortal(j,next))return;j.clientViewEnabled=next;if(!save()){j.clientViewEnabled=previous;toast('Could not update client view access.');return}if($('modal').open)closeModal();render();toast(next?'Client view enabled':'Client view turned off')}
 function clientUpdateForm(j){
   const message=el('textarea',{maxlength:1200,placeholder:'Write a clear update for this client, such as parts ordered or current service progress.'}),error=el('p',{class:'muted',role:'alert'});
   const f=el('form',{},el('p',{class:'notice'},j.customer+' · '+j.model+' · '+jobServiceLabel(j)),el('div',{class:'field'},el('label',{},'Message for client',message)),el('p',{class:'muted'},'The update appears in this job’s local client view and opens a WhatsApp message for you to send.'),error,el('div',{class:'form-actions'},btn('Cancel',closeModal,'ghost'),el('button',{type:'submit'},'Save and open WhatsApp')));
-  f.onsubmit=e=>{e.preventDefault();const text=message.value.trim();if(!text){error.textContent='Enter an update for the client.';return}const old=j.clientUpdates||[],entry={message:text,date:today(),at:new Date().toISOString()};j.clientUpdates=[...old,entry];if(!save()){j.clientUpdates=old;error.textContent='Could not save this update in the browser.';return}closeModal();render();const digits=whatsappDigits(j.contact);if(digits){const body='Hello '+j.customer+',\n\nDevice Desk update for '+j.model+'\nService: '+jobServiceLabel(j)+'\nCurrent status: '+j.status+'\n\n'+text+'\n\nReceipt: '+(j.receiptNumber||'—');window.open('https://wa.me/'+digits+'?text='+encodeURIComponent(body),'_blank','noopener,noreferrer');toast('Update saved; WhatsApp is ready to send')}else toast('Update saved to the local client view. Add a client WhatsApp number to send it')};
+  f.onsubmit=e=>{e.preventDefault();const text=message.value.trim();if(!text){error.textContent='Enter an update for the client.';return}const old=j.clientUpdates||[],entry={message:text,date:today(),at:new Date().toISOString()};j.clientUpdates=[...old,entry];if(!save()){j.clientUpdates=old;error.textContent='Could not save this update in the browser.';return}render();openWhatsAppShare({title:'Share client update',number:j.contact||'',message:'Hello '+j.customer+',\n\nDevice Desk update for '+j.model+'\nService: '+jobServiceLabel(j)+'\nCurrent status: '+j.status+'\n\n'+text+'\n\nReceipt: '+(j.receiptNumber||'—')})};
   openModal('Send client update',f);
 }
 function whatsappDigits(value){
@@ -325,24 +353,8 @@ function receiptImageBlob(j){
   function finish(){if(hasSignature){ctx.fillStyle='#184f32';ctx.font='700 22px Segoe UI,Arial';ctx.fillText('CLIENT SIGNATURE',pad,canvas.height-250);const sign=el('canvas',{width:600,height:150});drawSignature(sign,j.signature);ctx.drawImage(sign,pad,canvas.height-225,600,150)}ctx.fillStyle='#77847b';ctx.font='20px Segoe UI,Arial';ctx.fillText('Customer-authorized services only · softwaresoft Incorporated | Systems',pad,canvas.height-80);return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('Could not create intake receipt image.')),'image/png'))}
 }
 function downloadReceiptImage(blob,j){const url=URL.createObjectURL(blob),link=el('a',{href:url,download:'soft-intake-'+String(j.receiptNumber||j.id).replace(/[^a-z0-9_-]/gi,'-')+'.png'});document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
-async function sendReceiptImage(j,digits){
-  const message=receiptWhatsAppText(j);const blob=await receiptImageBlob(j),file=new File([blob],'soft-intake-'+(j.receiptNumber||'receipt')+'.png',{type:'image/png'});
-  if(navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file],text:message,title:'Service intake receipt'});return}catch(error){if(error?.name==='AbortError')return}}
-  downloadReceiptImage(blob,j);window.open('https://wa.me/'+digits+'?text='+encodeURIComponent(message),'_blank','noopener,noreferrer');
-  openModal('Receipt ready for WhatsApp',el('div',{},el('p',{class:'muted'},'The full intake receipt text is prepared in the client chat and the branded receipt PNG is downloaded. Attach the PNG before sending.'),el('div',{class:'form-actions'},btn('Open WhatsApp',()=>window.open('https://wa.me/'+digits+'?text='+encodeURIComponent(message),'_blank','noopener,noreferrer'),'subtle'),btn('Close',closeModal,'ghost'))));
-}
-function shareReceipt(j){
-  const digits=whatsappDigits(j.contact);
-  if(digits){sendReceiptImage(j,digits).catch(e=>toast('Could not prepare intake receipt. '+(e.message||'')));return}
-  const phone=el('input',{type:'tel',placeholder:'e.g. +237 674 286 312','aria-label':'Client WhatsApp number'});phone.value=j.contact||'';
-  const error=el('p',{class:'muted',role:'alert'});
-  openModal('Send receipt on WhatsApp',el('div',{},el('p',{class:'muted'},'Enter the client’s WhatsApp number with the country code.'),
-    el('div',{class:'field'},el('label',{},'Client WhatsApp number',phone)),error,
-    el('div',{class:'form-actions'},btn('Back',()=>receiptDetail(j),'ghost'),btn('Open WhatsApp',()=>{
-      const number=whatsappDigits(phone.value);if(!number){error.textContent='Enter a valid international number including the country code.';return}
-      sendReceiptImage(j,number).catch(e=>toast('Could not prepare intake receipt. '+(e.message||'')));
-    }))));
-}
+function sendReceiptImage(j,digits){openWhatsAppShare({title:'Share intake receipt',message:receiptWhatsAppText(j),number:digits||j.contact||'',makeImage:()=>receiptImageBlob(j),filename:'soft-intake-'+(j.receiptNumber||'receipt')+'.png'})}
+function shareReceipt(j){sendReceiptImage(j,j.contact||'')}
 function issueOutcome(j){
   const previous=j.outcomes?.[j.outcomes.length-1];
   const status=el('select',{'aria-label':'Service outcome'},outcomes.map(v=>el('option',{value:v},v)));
@@ -393,8 +405,8 @@ function pickupWhatsAppUrl(j,o){
   return 'https://wa.me/'+number+'?text='+encodeURIComponent(message);
 }
 function openPickupWhatsApp(j,o){
-  const url=pickupWhatsAppUrl(j,o);if(!url){toast('Add the client WhatsApp number, including country code, to this job first.');return}
-  window.open(url,'_blank','noopener,noreferrer');
+  const message='Hello '+(o.customer||j.customer||'')+', your '+(o.model||j.model||'phone')+' is ready at '+(o.business||state.settings.business)+'. Please message us when you can collect it. Receipt '+(o.number||'')+'.';
+  openWhatsAppShare({title:'Share pickup reminder',number:j.contact||'',message});
 }
 function pickupReminderEntries(){return state.jobs.flatMap(j=>(j.outcomes||[]).filter(o=>o.status==='Completed'&&o.expectedPickupAt&&!o.handoverStatus&&!o.superseded).map(o=>({j,o}))) }
 function notifyPickupReminder(j,o,overdue=false){
@@ -515,27 +527,7 @@ function downloadOutcomeImage(blob,o){
   const url=URL.createObjectURL(blob),link=el('a',{href:url,download:'soft-outcome-'+String(o.number||'receipt').replace(/[^a-z0-9_-]/gi,'-')+'.png'});
   document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
-async function shareOutcome(j,o,numberOverride){
-  const digits=whatsappDigits(j.contact),message='Hello '+(o.customer||j.customer||'')+',\n\n'+outcomeText(j,o);
-  const number=numberOverride||digits;
-  if(!number){
-    const phone=el('input',{type:'tel',placeholder:'e.g. +237 674 286 312','aria-label':'Client WhatsApp number'});phone.value=j.contact||'';
-    const error=el('p',{class:'muted',role:'alert'});
-    openModal('Send receipt image on WhatsApp',el('div',{},el('p',{class:'muted'},'Enter the client WhatsApp number with country code.'),
-      el('div',{class:'field'},el('label',{},'Client WhatsApp number',phone)),error,
-      el('div',{class:'form-actions'},btn('Back',()=>outcomeDetail(j,o),'ghost'),btn('Continue',()=>{const n=whatsappDigits(phone.value);if(!n){error.textContent='Enter a valid international number.';return}shareOutcome(j,o,n)}))));return;
-  }
-  try{
-    const blob=await outcomeReceiptPng(j,o);
-    const file=new File([blob],'soft-outcome-'+(o.number||'receipt')+'.png',{type:'image/png'});
-    if(navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file],text:message,title:'Service outcome receipt'});return}catch(error){if(error?.name==='AbortError')return}}
-    const chatWindow=window.open('about:blank','_blank');
-    downloadOutcomeImage(blob,o);
-    if(chatWindow)chatWindow.location.href='https://wa.me/'+number+'?text='+encodeURIComponent(message);
-    openModal('Receipt image ready',el('div',{},el('p',{class:'muted'},'The full receipt message is prepared in the client chat and the branded receipt PNG is downloaded. Attach the PNG before sending.'),
-      el('div',{class:'form-actions'},btn('Open WhatsApp',()=>{const target='https://wa.me/'+number+'?text='+encodeURIComponent(message);window.open(target,'_blank','noopener,noreferrer')},'subtle'),btn('Close',closeModal,'ghost'))));
-  }catch(error){if(error?.name==='AbortError')return;toast('Could not create the receipt image. '+(error?.message||''))}
-}
+function shareOutcome(j,o,numberOverride){openWhatsAppShare({title:'Share service outcome',message:'Hello '+(o.customer||j.customer||'')+',\n\n'+outcomeText(j,o),number:numberOverride||j.contact||'',makeImage:()=>outcomeReceiptPng(j,o),filename:'soft-outcome-'+(o.number||'receipt')+'.png'})}
 function outcomeDetail(j,o){
   const currency=o.currency||state.settings.currency,amount=o.amount??j.labor,deposit=o.deposit??j.deposit??0;
   const statusClass=o.status==='Completed'?'complete':o.status==='Pending'?'pending':'declined';
@@ -742,11 +734,12 @@ function promoDownload(p){
   if(!p.imageData&&!p.imageUrl){finish(null);return}
   const img=new Image();img.crossOrigin='anonymous';img.onload=()=>finish(img);img.onerror=()=>{toast('The selected image could not be loaded for download. Choose or upload another one.');finish(null)};img.src=p.imageData||p.imageUrl;
 }
-async function promoShare(p){
-  const message=[p.title,p.device,p.description,p.cta||'MESSAGE US ON WHATSAPP'].filter(Boolean).join('\n');
-  let blob=null;try{let image=null;if(p.imageData||p.imageUrl)image=await new Promise(resolve=>{const img=new Image();img.crossOrigin='anonymous';img.onload=()=>resolve(img);img.onerror=()=>resolve(null);img.src=p.imageData||p.imageUrl});blob=await new Promise(resolve=>promoCardCanvas(p,image).toBlob(resolve,'image/png'))}catch{}
-  if(blob){const file=new File([blob],'softwaresoft-service.png',{type:'image/png'});if(navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file],text:message,title:p.title||'Service announcement'});return}catch(e){if(e.name==='AbortError')return}}const url=URL.createObjectURL(blob),link=el('a',{href:url,download:'softwaresoft-service-'+(p.device||'phone').replace(/[^a-z0-9]+/gi,'-').toLowerCase()+'.png'});document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}else promoDownload(p);
-  window.open('https://wa.me/?text='+encodeURIComponent(message),'_blank','noopener,noreferrer');toast('The WhatsApp message includes your promo details. Attach the downloaded branded PNG before sending.');
+async function promoImageBlob(p){
+  let image=null;if(p.imageData||p.imageUrl)image=await new Promise(resolve=>{const img=new Image();img.crossOrigin='anonymous';img.onload=()=>resolve(img);img.onerror=()=>resolve(null);img.src=p.imageData||p.imageUrl});
+  return new Promise((resolve,reject)=>promoCardCanvas(p,image).toBlob(blob=>blob?resolve(blob):reject(Error('Image unavailable')),'image/png'));
+}
+function promoShare(p){
+  openWhatsAppShare({title:'Share service announcement',message:[p.title,p.device,p.description,p.cta||'MESSAGE US ON WHATSAPP'].filter(Boolean).join('\n'),makeImage:()=>promoImageBlob(p),filename:'softwaresoft-service.png'});
 }
 function promosView(){
   if(promoEditorOpen)return el('div',{},heading(promoEditing?'Edit service promo':'New service promo','Build a branded image for WhatsApp Status and client chats.'),promoForm(promoEditing));
@@ -792,24 +785,17 @@ function invoiceWhatsAppText(i){
     'Deposit: '+invoiceMoney(i.deposit||0,i.currency),'Balance: '+invoiceMoney(i.paid?0:Math.max(0,total(i.lines)-(i.deposit||0)),i.currency),
     'Status: '+(i.paid?'Paid':'Unpaid')].join('\n');
 }
+function invoiceImageBlob(i){
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');if(!ctx)return Promise.reject(Error('Canvas unavailable'));
+  const lines=invoiceWhatsAppText(i).split('\n'),rows=[];canvas.width=900;ctx.font='26px Arial';
+  for(const line of lines){let part='';for(const word of line.split(/\s+/)){const next=part?part+' '+word:word;if(part&&ctx.measureText(next).width>780){rows.push(part);part=word}else part=next}rows.push(part)}
+  canvas.height=Math.max(420,230+rows.length*39);ctx.fillStyle='#f5f8f5';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#16482f';ctx.fillRect(0,0,canvas.width,155);
+  ctx.fillStyle='#fff';ctx.font='bold 38px Arial';ctx.fillText(i.business||state.settings.business||'softwaresoft',55,65);ctx.font='20px Arial';ctx.fillText('INCORPORATED | SYSTEMS  ·  SERVICE INVOICE',55,110);
+  ctx.fillStyle='#203329';ctx.font='26px Arial';rows.forEach((line,n)=>ctx.fillText(line,55,210+n*39));
+  return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error('Invoice image unavailable')),'image/png'));
+}
 function whatsappInvoice(i){
-  const savedNumber=whatsappDigits(i.contact);
-  if(savedNumber){window.open('https://wa.me/'+savedNumber+'?text='+encodeURIComponent(invoiceWhatsAppText(i)),'_blank','noopener,noreferrer');return}
-  const phone=el('input',{type:'tel',placeholder:'e.g. +237 674 286 312','aria-label':'Client WhatsApp number'});
-  phone.value=i.contact||'';
-  const preview=el('textarea',{rows:11,'aria-label':'Invoice message'});preview.value=invoiceWhatsAppText(i);
-  const error=el('p',{class:'muted',role:'alert'});
-  const send=btn('Open WhatsApp',()=>{
-    const digits=whatsappDigits(phone.value);
-    if(!digits){error.textContent='Enter the client’s full WhatsApp number with country code to open their chat.';return}
-    if(!preview.value.trim()){error.textContent='Enter an invoice message first.';return}
-    error.textContent='';
-    window.open('https://wa.me/'+digits+'?text='+encodeURIComponent(preview.value),'_blank','noopener,noreferrer');
-  });
-  openModal('Open client WhatsApp chat',el('div',{},el('p',{class:'muted'},'Enter the client’s WhatsApp number to open their direct chat with the invoice message ready.'),
-    el('div',{class:'field'},el('label',{},'Client number with country code',phone)),
-    el('div',{class:'field'},el('label',{},'Invoice message',preview)),error,
-    el('div',{class:'form-actions'},btn('Back',()=>invoiceDetail(i),'ghost'),send)));
+  openWhatsAppShare({title:'Share invoice',number:i.contact||'',message:invoiceWhatsAppText(i),makeImage:()=>invoiceImageBlob(i),filename:'softwaresoft-invoice-'+(i.number||'invoice')+'.png'});
 }
 function invoiceDetail(i){
   const sheet=el('section',{class:'invoice-sheet'},el('h2',{},i.business||state.settings.business),el('p',{},'Invoice '+i.number),

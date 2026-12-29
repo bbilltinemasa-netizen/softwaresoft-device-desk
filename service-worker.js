@@ -1,8 +1,8 @@
 'use strict';
-const CACHE_NAME='softwaresoft-device-desk-v41';
+const CACHE_NAME='softwaresoft-device-desk-v42';
 const APP_SHELL=[
   './','./index.html','./download.html','./feedback.html','./client.html','./client.css?v=portal1','./client.js?v=portal1','./manifest.webmanifest',
-  './style.css?v=20261228-39','./catalog.js','./portal-config.js?v=20261229-1','./app.js?v=20261229-2',
+  './style.css?v=20261229-3','./catalog.js','./portal-config.js?v=20261229-1','./app.js?v=20261229-3',
   './icon-192.png','./icon-512.png','./brand-mark.svg'
 ];
 self.addEventListener('install',event=>{
