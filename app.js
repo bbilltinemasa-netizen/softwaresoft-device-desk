@@ -60,6 +60,7 @@ const paths={
   'Repair jobs':'M14 6a5 5 0 0 0-6 6L3 17l4 4 5-5a5 5 0 0 0 6-6l-3 3-4-4z',
   Services:'M4 5h16v3H4z M4 11h16v3H4z M4 17h10v3H4z',
   'Collection log':'M4 4h16v4H4z M6 8v12h12V8 M9 12h6 M9 16h6',
+  'Service calendar':'M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4 M8 14h2 M14 14h2 M8 18h2',
   'Service promos':'M12 3v18 M3 12h18 M5.6 5.6l12.8 12.8 M18.4 5.6 5.6 18.4',
   Invoices:'M6 2h9l4 4v16l-3-2-4 2-4-2-3 2V3z M9 9h6 M9 13h6',
   'Update resources':'M12 3v12 M7 10l5 5 5-5 M4 17v4h16v-4',
@@ -427,10 +428,10 @@ function receiptImageBlob(j){
 function downloadReceiptImage(blob,j){const url=URL.createObjectURL(blob),link=el('a',{href:url,download:'soft-intake-'+String(j.receiptNumber||j.id).replace(/[^a-z0-9_-]/gi,'-')+'.png'});document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
 function sendReceiptImage(j,digits){openWhatsAppShare({title:'Share intake receipt',message:receiptWhatsAppText(j),number:digits||j.contact||'',makeImage:()=>receiptImageBlob(j),filename:'soft-intake-'+(j.receiptNumber||'receipt')+'.png'})}
 function shareReceipt(j){sendReceiptImage(j,j.contact||'')}
-function issueOutcome(j){
+function issueOutcome(j,preset=''){
   const previous=j.outcomes?.[j.outcomes.length-1];
   const status=el('select',{'aria-label':'Service outcome'},outcomes.map(v=>el('option',{value:v},v)));
-  status.value=previous?.status||'Completed';
+  status.value=outcomes.includes(preset)?preset:previous?.status||'Completed';
   const note=el('textarea',{placeholder:'Message the client can see','aria-label':'Client message'});note.value='';
   const pickupAt=el('input',{type:'datetime-local','aria-label':'Expected client pickup time'});pickupAt.value=previous?.expectedPickupAt||'';
   const design=el('select',{'aria-label':'Receipt design'},promoDesigns.map(x=>el('option',{value:x.id},x.name)));design.value=previous?.design||'emerald-signature';
@@ -663,7 +664,7 @@ function serviceTimerBar(job){
     const t=serviceTiming(job);wrap.className='service-timer '+t.tone;
     if(t.tone==='unset'){label.textContent='Time target not set';due.textContent='';detail.textContent='Edit the job to set a target.';track.hidden=true;return}
     track.hidden=false;fill.style.width=t.percent+'%';track.setAttribute('aria-valuemin','0');track.setAttribute('aria-valuemax','100');track.setAttribute('aria-valuenow',String(t.percent));
-    label.textContent=({complete:'Service completed',stopped:'Service stopped',approval:'Waiting for admin approval',warning:'Almost due',ontrack:'In process'})[t.tone];
+    label.textContent=({complete:'Service completed',stopped:'Service stopped',approval:'Waiting for administrator approval',warning:'Almost due',ontrack:'In process'})[t.tone];
     due.textContent=t.finished?'Target '+durationLabel(t.target/60000):'Due '+deadlineLabel(t.deadline);
     if(t.elapsed===null)detail.textContent='Completion time was not recorded.';
     else if(t.finished)detail.textContent=durationLabel(Math.floor(t.elapsed/60000))+' elapsed · '+durationLabel(t.target/60000)+' target';
@@ -709,6 +710,8 @@ function jobCards(jobs,compact=false){
   return el('div',{class:'job-cards'+(compact?' compact':'')},jobs.map(j=>el('article',{class:'job-card'},
     el('div',{class:'job-card-head'},el('div',{class:'job-card-title'},el('strong',{},j.model||'Device'),el('small',{},j.customer+' · '+(j.receiptNumber||'No receipt number'))),jobStatusBadge(j.status)),
     el('p',{class:'job-card-service'},jobServiceLabel(j)),serviceTimerBar(j),
+    el('div',{class:'approval-actions','data-approval-actions':j.id,hidden:serviceTiming(j).tone!=='approval'},
+      el('strong',{},'Administrator decision required'),el('div',{class:'job-card-actions'},btn('Approve completion',()=>issueOutcome(j,'Completed'),'desk-primary'),btn('Decline service',()=>issueOutcome(j,'Not available'),'danger'))),
     el('div',{class:'job-card-foot'},el('span',{class:'job-view-count','data-portal-count':j.id},String(Number(j.clientViewViews)||0)+' views'),
       el('div',{class:'job-card-actions'},btn('Intake receipt',()=>receiptDetail(j),'ghost'),btn('Issue receipt',()=>issueOutcome(j),'desk-primary'),!finishedStatuses.includes(j.status)?btn('Update progress',()=>updateServiceProgress(j),'subtle'):null,btn('Client tracking',()=>shareOrEnableClientTracking(j),'subtle'),btn('More',()=>jobActionMenu(j),'ghost'))))));
 }
@@ -723,6 +726,40 @@ function jobsView(){
   return el('div',{class:'desk-dashboard'},heading('Repair jobs','Track devices from intake to collection.',btn('+ New intake',()=>jobForm(),'desk-primary')),
     el('section',{class:'desk-section'},el('div',{class:'desk-section-head'},el('div',{},el('div',{class:'eyebrow'},'Service workspace'),el('h2',{},'Job register')),
       btn('Issue receipt',()=>jobActionPicker('outcome'),'ghost')),el('div',{class:'desk-filters'},q,s),list));
+}
+function serviceCalendarView(){
+  const now=new Date();let month=new Date(now.getFullYear(),now.getMonth(),1),selected=today(),filter='Completed';
+  const content=el('div',{class:'service-calendar-content'});
+  const key=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+  const records=()=>state.jobs.flatMap(j=>{
+    const outcomes=(j.outcomes||[]).filter(o=>['Completed','Not available','Pending'].includes(o.status)&&/^\d{4}-\d{2}-\d{2}$/.test(o.date||''));
+    const rows=outcomes.map(o=>({date:o.date,status:o.status,job:j,number:o.number||''}));
+    for(const event of j.statusHistory||[]){
+      const status=event.status==='Ready'?'Completed':event.status==='Not available'?'Not available':null;
+      if(status&&/^\d{4}-\d{2}-\d{2}$/.test(event.date||'')&&!rows.some(r=>r.status===status))rows.push({date:event.date,status,job:j,number:j.receiptNumber||''});
+    }
+    return rows;
+  });
+  function draw(){
+    const prefix=key(month).slice(0,7),rows=records().filter(r=>r.date.startsWith(prefix)&&(filter==='All outcomes'||r.status===filter));
+    const change=offset=>{month=new Date(month.getFullYear(),month.getMonth()+offset,1);selected=key(month);draw()};
+    const select=el('select',{'aria-label':'Filter calendar outcomes'},['Completed','Not available','Pending','All outcomes'].map(v=>el('option',{value:v},v)));select.value=filter;select.onchange=()=>{filter=select.value;draw()};
+    const controls=el('div',{class:'calendar-controls'},btn('‹',()=>change(-1),'ghost'),el('h2',{},month.toLocaleDateString([],{month:'long',year:'numeric'})),btn('›',()=>change(1),'ghost'),
+      btn('Today',()=>{month=new Date(now.getFullYear(),now.getMonth(),1);selected=today();draw()},'ghost'),select);
+    const days=el('div',{class:'service-calendar-grid'});
+    for(const name of ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'])days.append(el('span',{class:'calendar-weekday'},name));
+    for(let i=0;i<month.getDay();i++)days.append(el('span',{'aria-hidden':'true'}));
+    const last=new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
+    for(let day=1;day<=last;day++){
+      const date=key(new Date(month.getFullYear(),month.getMonth(),day)),count=rows.filter(r=>r.date===date).length;
+      days.append(el('button',{type:'button',class:'calendar-day'+(date===selected?' selected':'')+(date===today()?' today':''),'aria-pressed':String(date===selected),'aria-label':date+', '+count+' services',onclick:()=>{selected=date;draw()}},
+        el('strong',{},day),count?el('small',{},count+' service'+(count===1?'':'s')):null));
+    }
+    const chosen=rows.filter(r=>r.date===selected),list=el('section',{class:'calendar-results'},el('h3',{},'Services on '+selected),
+      chosen.length?chosen.map(r=>el('button',{type:'button',class:'job-picker-item',onclick:()=>jobActionMenu(r.job)},el('strong',{},r.job.model+' · '+r.status),el('small',{},r.job.customer+' · '+jobServiceLabel(r.job)))):el('p',{class:'muted'},'No matching services on this date.'));
+    content.replaceChildren(controls,el('p',{class:'muted'},rows.length+' matching service records this month'),days,list);
+  }
+  draw();return el('div',{class:'desk-dashboard'},heading('Service calendar','Review service outcomes by month and date.'),el('section',{class:'panel'},content));
 }
 const promoDesigns=[
   {id:'emerald-signature',name:'Emerald signature',layout:'signature',palette:'emerald'},
@@ -1060,7 +1097,7 @@ $('restoreInput').onchange=async e=>{
   }catch{toast('Could not restore this file. Select a Device Desk JSON backup.')}
 };
 function render(){
-  timerPainters=[];applyTheme();if(!adminUnlocked){document.body.classList.add('admin-locked');$('nav').replaceChildren();$('crumb').textContent='Workspace / Locked';$('main').replaceChildren(adminUnlockView());return}document.body.classList.remove('admin-locked');nav();const views={'Dashboard':dashboard,'Phone catalog':catalogView,'Services':servicesView,'Repair jobs':jobsView,'Collection log':collectionLogView,'Service promos':promosView,'Invoices':invoicesView,'Update resources':resourcesView,'Settings':settingsView};
+  timerPainters=[];applyTheme();if(!adminUnlocked){document.body.classList.add('admin-locked');$('nav').replaceChildren();$('crumb').textContent='Workspace / Locked';$('main').replaceChildren(adminUnlockView());return}document.body.classList.remove('admin-locked');nav();const views={'Dashboard':dashboard,'Phone catalog':catalogView,'Services':servicesView,'Repair jobs':jobsView,'Service calendar':serviceCalendarView,'Collection log':collectionLogView,'Service promos':promosView,'Invoices':invoicesView,'Update resources':resourcesView,'Settings':settingsView};
   const view=views[current]();$('main').replaceChildren(view);
   if(!storageOK)$('main').prepend(el('div',{class:'notice'},'Browser storage could not be read or saved. Export a backup before closing.'));
 }
@@ -1091,6 +1128,9 @@ checkPickupReminders();setInterval(checkPickupReminders,30*1000);
 refreshPortalCounts();setInterval(refreshPortalCounts,60*1000);
 setInterval(()=>{
   timerPainters=timerPainters.filter(paint=>{if(!paint.isAttached())return false;paint();return true});
+  for(const node of document.querySelectorAll('[data-approval-actions]')){
+    const job=state.jobs.find(j=>j.id===node.dataset.approvalActions);node.hidden=!job||serviceTiming(job).tone!=='approval';
+  }
   const count=document.querySelector('[data-overdue-count]');
   if(count)count.querySelector('strong').textContent=state.jobs.filter(j=>serviceTiming(j).tone==='approval').length;
 },1000);
