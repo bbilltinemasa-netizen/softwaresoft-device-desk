@@ -72,7 +72,8 @@ function icon(name){
 function btn(label,fn,cls=''){return el('button',{type:'button',class:cls,onclick:fn},label)}
 function money(v){return new Intl.NumberFormat('en',{style:'currency',currency:state.settings.currency,maximumFractionDigits:['XAF','XOF','NGN'].includes(state.settings.currency)?0:2}).format(number(v))}
 function total(lines){return lines.reduce((a,l)=>a+number(l.qty)*number(l.price),0)}
-function navigate(name){current=name;document.body.classList.remove('nav-open');render()}
+let jobRegisterFilter='All';
+function navigate(name,filter='All'){current=name;if(name==='Repair jobs')jobRegisterFilter=filter;document.body.classList.remove('nav-open');render()}
 function nav(){
   $('nav').replaceChildren(...Object.keys(paths).map(name=>{
     const b=el('button',{type:'button',class:'navitem'+(current===name?' active':''),onclick:()=>navigate(name)},icon(name),name);
@@ -163,16 +164,32 @@ function firmwarePanel(compact=false){
     el('div',{class:'firmware-releases'},rows),el('div',{class:'firmware-footer'},el('small',{class:'muted'},'Cloud checked '+checkedAt+' · '+(firmwareFeed.source||'IPSW.me')),el('div',{class:'actions'},firmwareUnseen.length?btn('Mark as seen',markFirmwareSeen,'ghost'):null,compact?btn('View update details',()=>navigate('Update resources'),'ghost'):btn('Check now',refreshFirmwareFeed,'ghost'))));
 }
 function dashboard(){
-  const active=state.jobs.filter(j=>!['Collected','Ready','Not available','Cancelled'].includes(j.status)).length;
-  const ready=state.jobs.filter(j=>j.status==='Ready').length;
-  const paid=state.invoices.filter(i=>i.paid);
-  const month=today().slice(0,7),revenue=paid.filter(i=>i.paidDate?.startsWith(month)&&i.currency===state.settings.currency).reduce((a,i)=>a+total(i.lines),0);
-  const metric=(label,value,hint,ico)=>el('div',{class:'metric'},el('div',{class:'label'},label,icon(ico)),el('div',{class:'value'},value),el('div',{class:'hint'},hint));
-  const hero=el('section',{class:'hero'},el('div',{class:'eyebrow'},'softwaresoft workspace'),el('h1',{},'Device Desk'),el('p',{class:'lead'},'Your phone catalog, repairs and business records in one place.'),el('div',{class:'actions'},btn('+ New repair job',()=>jobForm()),btn('Explore catalog',()=>navigate('Phone catalog'),'ghost')));
-  const metrics=el('div',{class:'metrics'},metric('Active repairs',active,'Jobs in progress','Repair jobs'),metric('Ready for pickup',ready,'Awaiting collection','Dashboard'),metric('Paid this month',money(revenue),'Current currency only','Invoices'));
-  const recent=state.jobs.length?jobTable([...state.jobs].reverse().slice(0,6)):empty('No repair jobs yet','Create a job to track a customer’s device.',btn('+ New repair job',()=>jobForm()));
-  const quick=el('div',{class:'quick-grid'},['Phone catalog','Services','Repair jobs','Invoices'].map(n=>el('button',{class:'quick-card',onclick:()=>navigate(n)},icon(n),el('strong',{},n),el('small',{},({'Phone catalog':'Find a model or chipset','Services':'Choose a service and start a job','Repair jobs':'Track work and status','Invoices':'Create and print bills'})[n]))));
-  return el('div',{},hero,metrics,firmwarePanel(true),el('div',{class:'grid2'},panel('Recent repair jobs',recent,btn('View all',()=>navigate('Repair jobs'),'ghost')),panel('Quick access',quick)));
+  const active=state.jobs.filter(j=>!['Collected','Ready','Not available','Cancelled'].includes(j.status));
+  const ready=state.jobs.filter(j=>j.status==='Ready'),overdue=active.filter(j=>serviceTiming(j).tone==='approval');
+  const month=today().slice(0,7),revenue=state.invoices.filter(i=>i.paid&&i.paidDate?.startsWith(month)&&i.currency===state.settings.currency).reduce((a,i)=>a+total(i.lines),0);
+  const summary=(label,value,caption,theme,action)=>el('button',{type:'button',class:'desk-stat '+theme,onclick:action},
+    el('span',{class:'desk-stat-label'},label),el('strong',{},value),el('small',{},caption));
+  const welcome=el('section',{class:'desk-welcome'},el('div',{class:'desk-welcome-copy'},el('div',{class:'eyebrow'},'softwaresoft · Service workspace'),
+    el('h1',{},'Device Desk'),el('p',{},'Manage device intake, service receipts and client progress.')),
+    el('div',{class:'desk-welcome-actions'},btn('+ New intake',()=>jobForm(),'desk-primary'),btn('Issue receipt',()=>jobActionPicker('outcome'),'desk-secondary')));
+  const stats=el('section',{class:'desk-stats','aria-label':'Service overview'},
+    summary('Active jobs',active.length,'View work in progress','',()=>navigate('Repair jobs','Active')),
+    summary('Ready for pickup',ready.length,'View completed devices','good',()=>navigate('Repair jobs','Ready')),
+    summary('Waiting for approval',overdue.length,'Time limit reached','attention',()=>navigate('Repair jobs','Overdue')),
+    summary('Paid this month',money(revenue),'View invoices','',()=>navigate('Invoices')));
+  stats.children[2].dataset.overdueCount='true';
+  const shortcutItems=[
+      ['New intake','Register a device and sign its receipt',()=>jobForm(),'Repair jobs'],
+      ['Issue receipt','Record an outcome for a job',()=>jobActionPicker('outcome'),'Services'],
+      ['Client updates','Share a progress message',()=>jobActionPicker('update'),'Collection log'],
+      ['Invoices','Create or view service bills',()=>navigate('Invoices'),'Invoices']
+    ];
+  const shortcuts=el('section',{class:'desk-section'},el('div',{class:'desk-section-head'},el('div',{},el('div',{class:'eyebrow'},'Actions'),el('h2',{},'Quick actions'))),
+    el('div',{class:'desk-shortcuts'},shortcutItems.map(([label,desc,action,ico])=>el('button',{type:'button',class:'desk-shortcut',onclick:action},icon(ico),el('span',{},el('strong',{},label),el('small',{},desc))))));
+  const recent=[...state.jobs].reverse().sort((a,b)=>Number(serviceTiming(b).tone==='approval')-Number(serviceTiming(a).tone==='approval')).slice(0,4);
+  const work=el('section',{class:'desk-section'},el('div',{class:'desk-section-head'},el('div',{},el('div',{class:'eyebrow'},'Job register'),el('h2',{},'Recent service activity')),
+    btn('All jobs',()=>navigate('Repair jobs'),'ghost')),recent.length?jobCards(recent,true):empty('No repair jobs yet','Start a new intake to track a device.',btn('+ New intake',()=>jobForm())));
+  return el('div',{class:'desk-dashboard'},welcome,stats,shortcuts,work,el('div',{class:'desk-feed'},firmwarePanel(true)));
 }
 function jobServiceLabel(job){const type=job.serviceType&&job.serviceType!=='Other / custom service'?job.serviceType:'';return [type,job.issue].filter(Boolean).join(' — ')||'Service'}
 function jobForm(job,service=''){
@@ -298,10 +315,10 @@ function receiptDetail(j){
   if(j.authorization)sheet.append(el('p',{},'Ownership and authorization'),el('p',{},j.authorization));
   if(j.intakePhoto)sheet.append(el('p',{},'Phone condition at intake'),el('img',{class:'receipt-photo',src:j.intakePhoto,alt:'Phone condition at intake'}));
   if(j.signature?.length){const canvas=el('canvas',{width:600,height:180,class:'signature-display'});drawSignature(canvas,j.signature);sheet.append(el('p',{},'Client signature · '+(j.signedAt||'')),canvas)}
-  openModal('Service receipt',el('div',{},sheet,el('div',{class:'form-actions'},btn('Send on WhatsApp',()=>shareReceipt(j)),
-    btn('✦ Generate receipt look',()=>{j.receiptDesign=randomPromoDesign(j.receiptDesign||'emerald-signature').id;if(save()){closeModal();receiptDetail(j);toast('Fresh receipt design generated')}},'generate-button'),
-    btn('Open client view',()=>openClientView(j),'subtle'),btn('Share client link',()=>shareClientView(j),'ghost'),btn(clientViewEnabled(j)?'Turn off client view':'Enable client view',()=>toggleClientView(j),'ghost'),btn('Send client update',()=>clientUpdateForm(j),'ghost'),btn('Print / PDF',()=>window.print(),'ghost'),j.intakePhoto?btn('Save intake photo',()=>downloadPhoto(j.intakePhoto,'intake-'+(j.receiptNumber||j.id)),'ghost'):null,
-    btn('Issue outcome',()=>issueOutcome(j),'subtle'),btn('Edit',()=>jobForm(j),'ghost'))));
+  openModal('Service receipt',el('div',{},sheet,el('div',{class:'receipt-actions'},
+    btn('Send on WhatsApp',()=>shareReceipt(j),'desk-primary'),btn('Issue outcome',()=>issueOutcome(j),'subtle'),
+    btn('Print / PDF',()=>window.print(),'ghost'),btn('More actions',()=>jobActionMenu(j),'ghost'),
+    j.intakePhoto?btn('Save intake photo',()=>downloadPhoto(j.intakePhoto,'intake-'+(j.receiptNumber||j.id)),'ghost'):null)));
 }
 function receiptWhatsAppText(j){
   const currency=j.receiptCurrency||state.settings.currency,deposit=j.deposit||0;
@@ -580,34 +597,96 @@ async function deleteJob(j){
   if(!save()){state.jobs=previousJobs;state.invoices=previousInvoices;toast('Could not delete the job. Browser storage may be unavailable.');return}
   render();toast('Job and linked records deleted');
 }
-function jobTable(jobs){return table(['Device','Customer','Status','Received','Time in process','Client views',''],jobs.map(j=>[
-  j.model,j.customer,badge(j.status),j.date,serviceTimerBar(j),el('span',{'data-portal-count':j.id},String(Number(j.clientViewViews)||0)+' views'),el('div',{class:'row-actions'},btn('Intake receipt',()=>receiptDetail(j),'ghost'),
-    btn('Issue outcome',()=>issueOutcome(j),'subtle'),j.outcomes?.length?btn('Latest outcome',()=>outcomeDetail(j,j.outcomes[j.outcomes.length-1]),'ghost'):null,
-    btn('Open client view',()=>openClientView(j),'subtle'),btn('Share client link',()=>shareClientView(j),'ghost'),btn(clientViewEnabled(j)?'Turn off client view':'Enable client view',()=>toggleClientView(j),'ghost'),btn('Send client update',()=>clientUpdateForm(j),'ghost'),btn('Edit',()=>jobForm(j),'ghost'),btn('Invoice',()=>invoiceForm(j),'ghost'),btn('Delete',()=>deleteJob(j),'danger'))
-]));}
-function durationLabel(minutes){const value=Math.max(0,Math.ceil(Number(minutes)||0)),hours=Math.floor(value/60),mins=value%60;return hours?hours+'h '+String(mins).padStart(2,'0')+'m':value+'m'}
+const finishedStatuses=['Ready','Collected','Not available','Cancelled'];
+function durationLabel(minutes){
+  const value=Math.max(0,Math.round(Number(minutes)||0)),hours=Math.floor(value/60),mins=value%60;
+  return hours?hours+'h '+String(mins).padStart(2,'0')+'m':value+'m';
+}
+function serviceTiming(job,now=Date.now()){
+  const start=Date.parse(job.processingStartedAt||''),target=Number(job.serviceDurationMinutes)*60000,finished=finishedStatuses.includes(job.status);
+  if(!Number.isFinite(start)||!Number.isFinite(target)||target<=0)return {tone:'unset',finished};
+  let end=now;
+  if(finished){
+    const history=Array.isArray(job.statusHistory)?job.statusHistory:[];let i=history.length-1;
+    while(i>=0&&finishedStatuses.includes(history[i].status))i--;
+    const event=history[i+1],at=Date.parse(event?.at||'');
+    if(!Number.isFinite(at)||at<start)return {tone:job.status==='Ready'||job.status==='Collected'?'complete':'stopped',finished,target,deadline:start+target,elapsed:null,percent:0};
+    end=at;
+  }
+  const elapsed=Math.max(0,end-start),percent=Math.min(100,Math.round(elapsed/target*100));
+  const tone=finished?(job.status==='Ready'||job.status==='Collected'?'complete':'stopped'):elapsed>=target?'approval':elapsed>=target*.75?'warning':'ontrack';
+  return {tone,finished,target,deadline:start+target,elapsed,percent};
+}
+function deadlineLabel(time){
+  const d=new Date(time),now=new Date();
+  return d.toDateString()===now.toDateString()?d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString([],{month:'short',day:'numeric'})+' '+d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+}
 function serviceTimerBar(job){
-  const start=Date.parse(job.processingStartedAt||''),target=Number(job.serviceDurationMinutes)*60000;
-  if(!Number.isFinite(start)||!Number.isFinite(target)||target<=0)return el('span',{class:'muted'},'Timer not set');
-  const stopped=['Collected','Not available','Cancelled'].includes(job.status),complete=job.status==='Ready';
-  const fill=el('span',{class:'timer-fill'}),track=el('div',{class:'timer-track','role':'progressbar','aria-label':'Service time progress'} ,fill);
-  const state=el('strong',{class:'timer-state'}),detail=el('small',{class:'timer-detail'}),wrap=el('div',{class:'service-timer'},el('div',{class:'timer-heading'},state,el('span',{},'Target '+durationLabel(target/60000))),track,detail);
-  wrap.setAttribute('aria-label','Service timer for '+job.model);
+  const fill=el('span',{class:'timer-fill'}),track=el('div',{class:'timer-track',role:'progressbar','aria-label':'Service time allowance used'},fill);
+  const label=el('strong',{class:'timer-state'}),detail=el('small',{class:'timer-detail'}),due=el('small',{class:'timer-due'});
+  const wrap=el('div',{class:'service-timer'},el('div',{class:'timer-heading'},label,due),track,detail);
   const paint=()=>{
-    const elapsed=Math.max(0,Date.now()-start),ratio=Math.min(1,elapsed/target),percent=Math.round(ratio*100),late=elapsed-target;
-    const tone=stopped?'stopped':complete?'complete':elapsed>=target?'approval':elapsed>=target*.75?'warning':'ontrack';
-    wrap.className='service-timer '+tone;fill.style.width=(complete?100:percent)+'%';track.setAttribute('aria-valuemin','0');track.setAttribute('aria-valuemax','100');track.setAttribute('aria-valuenow',String(complete?100:percent));
-    state.textContent=stopped?'Timer stopped':complete?'Service completed':late>=0?'Waiting for admin approval':tone==='warning'?'Almost due':'In process';
-    detail.textContent=stopped?'Service is no longer in progress':complete?'Completed in '+durationLabel(elapsed/60000)+' · target '+durationLabel(target/60000):late>=0?'Out of time · '+durationLabel(late/60000)+' over':durationLabel(elapsed/60000)+' elapsed · '+durationLabel((target-elapsed)/60000)+' remaining';
-    track.setAttribute('aria-valuetext',state.textContent+' · '+detail.textContent);
+    const t=serviceTiming(job);wrap.className='service-timer '+t.tone;
+    if(t.tone==='unset'){label.textContent='Time target not set';due.textContent='';detail.textContent='Edit the job to set a target.';track.hidden=true;return}
+    track.hidden=false;fill.style.width=t.percent+'%';track.setAttribute('aria-valuemin','0');track.setAttribute('aria-valuemax','100');track.setAttribute('aria-valuenow',String(t.percent));
+    label.textContent=({complete:'Service completed',stopped:'Service stopped',approval:'Waiting for admin approval',warning:'Almost due',ontrack:'In process'})[t.tone];
+    due.textContent=t.finished?'Target '+durationLabel(t.target/60000):'Due '+deadlineLabel(t.deadline);
+    if(t.elapsed===null)detail.textContent='Completion time was not recorded.';
+    else if(t.finished)detail.textContent=durationLabel(Math.floor(t.elapsed/60000))+' elapsed · '+durationLabel(t.target/60000)+' target';
+    else if(t.tone==='approval')detail.textContent='Out of time · '+durationLabel(Math.ceil((t.elapsed-t.target)/60000))+' over';
+    else detail.textContent=durationLabel(Math.floor(t.elapsed/60000))+' elapsed · '+durationLabel(Math.ceil((t.target-t.elapsed)/60000))+' remaining';
+    track.setAttribute('aria-valuetext',label.textContent+' · '+detail.textContent);
   };
-  timerPainters.push(paint);paint();return wrap;
+  paint.isAttached=()=>wrap.isConnected;timerPainters.push(paint);paint();return wrap;
+}
+function jobStatusBadge(status){
+  const tone=status==='Ready'||status==='Collected'?'good':status==='Not available'||status==='Cancelled'?'declined':status==='Pending'||status==='Awaiting parts'?'attention':'working';
+  return el('span',{class:'job-status '+tone},status||'Received');
+}
+function jobActionMenu(j){
+  const group=(title,items)=>el('section',{class:'job-action-group'},el('h3',{},title),el('div',{class:'job-action-list'},items.map(([name,description,action,kind])=>
+    el('button',{type:'button',class:'job-action-item '+(kind||''),onclick:action},el('strong',{},name),el('small',{},description)))));
+  openModal('Job actions',el('div',{class:'job-action-menu'},el('div',{class:'job-action-heading'},el('strong',{},j.model),el('span',{},j.customer+' · '+(j.receiptNumber||'Job'))),
+    group('Receipts and billing',[
+      ['Intake receipt','View, print or share the signed intake',()=>receiptDetail(j)],
+      ['Issue receipt','Record completed, pending or unavailable service',()=>issueOutcome(j)],
+      ['Receipt design','Choose a fresh look for the intake receipt',()=>{j.receiptDesign=randomPromoDesign(j.receiptDesign||'emerald-signature').id;if(save()){receiptDetail(j);toast('Receipt design generated')}}],
+      ...(j.outcomes?.length?[['Latest outcome receipt','View or share the latest result',()=>outcomeDetail(j,j.outcomes.at(-1))]]:[]),
+      ['Invoice','Create or open the service invoice',()=>invoiceForm(j)]]),
+    group('Client communication',[
+      ['Client view','Open the client progress page',()=>openClientView(j)],
+      ['Share client link','Send progress through WhatsApp',()=>shareClientView(j)],
+      ['Send client update','Write a message for the client',()=>clientUpdateForm(j)],
+      [clientViewEnabled(j)?'Turn off client view':'Enable client view','Control access to this job',()=>toggleClientView(j)]]),
+    group('Job management',[
+      ['Edit job','Change service details or status',()=>jobForm(j)],
+      ['Delete job','Remove the saved job and linked records',()=>deleteJob(j),'danger-action']])));
+}
+function jobActionPicker(mode){
+  if(!state.jobs.length){openModal('Choose a job',empty('No jobs yet','Create an intake before issuing a receipt or update.',btn('+ New intake',()=>jobForm(),'desk-primary')));return}
+  const q=el('input',{type:'search',placeholder:'Search device, client or receipt'}),list=el('div',{class:'job-picker-list'});
+  const draw=()=>{const term=q.value.trim().toLowerCase(),jobs=[...state.jobs].reverse().filter(j=>[j.model,j.customer,j.receiptNumber].join(' ').toLowerCase().includes(term));
+    list.replaceChildren(...(jobs.length?jobs.map(j=>el('button',{type:'button',class:'job-picker-item',onclick:()=>mode==='outcome'?issueOutcome(j):clientUpdateForm(j)},el('strong',{},j.model),el('small',{},j.customer+' · '+(j.receiptNumber||j.status)))):[el('p',{class:'muted'},'No matching jobs.')]));};
+  q.oninput=draw;draw();openModal(mode==='outcome'?'Choose a job to issue a receipt':'Choose a client to update',el('div',{class:'job-action-menu'},q,list));
+}
+function jobCards(jobs,compact=false){
+  return el('div',{class:'job-cards'+(compact?' compact':'')},jobs.map(j=>el('article',{class:'job-card'},
+    el('div',{class:'job-card-head'},el('div',{class:'job-card-title'},el('strong',{},j.model||'Device'),el('small',{},j.customer+' · '+(j.receiptNumber||'No receipt number'))),jobStatusBadge(j.status)),
+    el('p',{class:'job-card-service'},jobServiceLabel(j)),serviceTimerBar(j),
+    el('div',{class:'job-card-foot'},el('span',{class:'job-view-count','data-portal-count':j.id},String(Number(j.clientViewViews)||0)+' views'),
+      el('div',{class:'job-card-actions'},btn('Intake receipt',()=>receiptDetail(j),'ghost'),btn('Issue receipt',()=>issueOutcome(j),'desk-primary'),btn('More',()=>jobActionMenu(j),'ghost'))))));
 }
 function jobsView(){
-  const q=el('input',{type:'search',placeholder:'Search jobs or customers'}),s=el('select',{},el('option',{value:''},'All statuses'),statuses.map(x=>el('option',{value:x},x))),list=el('div');
-  const draw=()=>{const term=q.value.toLowerCase(),rows=[...state.jobs].reverse().filter(j=>[j.customer,j.model,j.serviceType,j.issue].join(' ').toLowerCase().includes(term)&&(!s.value||j.status===s.value));list.replaceChildren(rows.length?jobTable(rows):empty('No matching jobs','Add a repair job or change the filters.'))};
+  const q=el('input',{type:'search',placeholder:'Search device, client or service','aria-label':'Search jobs'}),s=el('select',{'aria-label':'Filter jobs'},[...new Set(['All','Active','Ready','Overdue',...statuses])].map(x=>el('option',{value:x},x==='All'?'All jobs':x))),list=el('div');
+  s.value=jobRegisterFilter;
+  const draw=()=>{const term=q.value.toLowerCase(),filter=s.value;jobRegisterFilter=filter;
+    const rows=[...state.jobs].reverse().filter(j=>[j.customer,j.model,j.serviceType,j.issue,j.receiptNumber].join(' ').toLowerCase().includes(term)&&
+      (filter==='All'||filter==='Active'&&!finishedStatuses.includes(j.status)||filter==='Overdue'&&serviceTiming(j).tone==='approval'||j.status===filter));
+    list.replaceChildren(rows.length?jobCards(rows):empty('No matching jobs','Change the filter or create a new intake.'));};
   q.oninput=draw;s.onchange=draw;draw();
-  return el('div',{},heading('Repair jobs','Track devices from intake to collection.',btn('+ New repair job',()=>jobForm())),el('div',{class:'notice'},`Up to 10 client views can be live at once. Enable a job, then use Share client link to send its private progress page by WhatsApp. Staff updates sync to that page when cloud sync is configured.`),panel('Job register',el('div',{},el('div',{class:'toolbar'},q,s),list)));
+  return el('div',{class:'desk-dashboard'},heading('Repair jobs','Track devices from intake to collection.',btn('+ New intake',()=>jobForm(),'desk-primary')),
+    el('section',{class:'desk-section'},el('div',{class:'desk-section-head'},el('div',{},el('div',{class:'eyebrow'},'Service workspace'),el('h2',{},'Job register')),
+      btn('Issue receipt',()=>jobActionPicker('outcome'),'ghost')),el('div',{class:'desk-filters'},q,s),list));
 }
 const promoDesigns=[
   {id:'emerald-signature',name:'Emerald signature',layout:'signature',palette:'emerald'},
@@ -959,4 +1038,8 @@ refreshFirmwareFeed();
 setInterval(refreshFirmwareFeed,15*60*1000);
 checkPickupReminders();setInterval(checkPickupReminders,30*1000);
 refreshPortalCounts();setInterval(refreshPortalCounts,60*1000);
-setInterval(()=>timerPainters.forEach(paint=>paint()),1000);
+setInterval(()=>{
+  timerPainters=timerPainters.filter(paint=>{if(!paint.isAttached())return false;paint();return true});
+  const count=document.querySelector('[data-overdue-count]');
+  if(count)count.querySelector('strong').textContent=state.jobs.filter(j=>serviceTiming(j).tone==='approval').length;
+},1000);
