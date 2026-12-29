@@ -22,7 +22,7 @@ open **index.html** in a modern browser. No installation is required.
 - Register devices with an ownership declaration, client signature, agreed amount and deposit.
 - Use the Services workspace to start FRP, MDM, iCloud, file transfer, network unlock, IMEI check, diagnostics, backup or software update jobs. Each selection opens the signed job flow with its service type prefilled; custom service descriptions remain available.
 - Set a target turnaround in hours for each job. The live service timer shows elapsed and remaining time with a green progress bar, yellow near its deadline and red after it expires.
-- Open a local client progress preview for one job, show the device and service reason, add client-facing updates, and turn that job’s preview on or off. Staff can see local page-open counts.
+- Enable up to 10 client progress previews at once in this browser. Each preview shows one job, the device and service reason, and client-facing updates; staff can turn each preview on or off. Staff page-open counts are local only.
 - Set an administrator password to lock the staff workspace on this browser. The password is stored as a salted hash.
 - View and print service receipts, track status and create invoices for manual WhatsApp sharing.
 - Record completed device collections and declined-service returns in the Collection log with their handover dates.
@@ -45,10 +45,19 @@ the folder, changing browsers or clearing browser data. To move records to
 another PC, copy the app folder and restore the backup in Settings.
 Backups contain customer information. Store them privately.
 
-This edition has no accounts, shared database or automatic synchronization. Client progress previews read jobs stored in the same browser and update across tabs there; they do not provide live access from a client’s separate phone. View counts are local page opens, not verified remote client visits. Client ratings return to the business WhatsApp chat; staff records the received percentage on the relevant receipt. Pickup reminder data is saved in the current browser; no notification can be delivered while that app is closed, but overdue reminders are checked when it opens again.
+Client progress links can use the Supabase project configured in `portal-config.js` after the database and Edge Function are deployed. Staff explicitly enable and share each private view. Only client-facing fields are sent to the portal. Staff records remain in the current browser. Client ratings return to the business WhatsApp chat; staff records the received percentage on the relevant receipt. Pickup reminder data is saved in the current browser; no notification can be delivered while that app is closed, but overdue reminders are checked when it opens again.
 It is not suitable for simultaneous staff access to one shared register.
 The app does not control connected phones or install firmware.
 Apple update links open official resources.
+
+## Activate private client links
+
+1. In the Supabase SQL Editor, run `supabase/migrations/20261229_client_portals.sql` in the Device Desk project. This creates the private table and restricted database functions.
+2. Deploy `supabase/functions/client-portal` to the same project with JWT verification disabled as specified in `supabase/config.toml`. The function checks the private link token for reads and a staff sync key for writes.
+3. Set a random staff sync key of at least 32 characters as the Edge Function secret `PORTAL_ADMIN_KEY`. Keep it private. Enter the same key in Device Desk Settings under Client progress links on each staff browser.
+4. Enable a job’s client view, then select Share client link and open the registered client’s WhatsApp chat. The link opens that job’s live page. Staff can turn it off. The database enforces 10 enabled views across the project.
+
+The publishable key in `portal-config.js` is intended for browser use. Never put a Supabase service-role key or the staff sync key in the repository. Staff sync keys are stored in the current browser and should only be used on trusted staff devices. A private link grants access to its job to anyone who has the link.
 
 ## Apple firmware updates
 

@@ -2,6 +2,10 @@
 const $=id=>document.getElementById(id);
 const catalog=window.DEVICE_CATALOG||[];
 const storageKey='softwaresoft.deviceDesk.v1';
+const portalSecretKey='softwaresoft.deviceDesk.portalAdminKey.v1';
+const portalConfig=window.DEVICE_DESK_PORTAL_CONFIG||{};
+let portalAdminKey='';
+try{portalAdminKey=localStorage.getItem(portalSecretKey)||''}catch{}
 const fresh=()=>({version:1,settings:{business:'softwaresoft',businessWhatsApp:'',currency:'XAF',theme:'dark'},jobs:[],parts:[],invoices:[],promos:[]});
 const statuses=['Received','Diagnosing','Awaiting parts','In repair','Pending','Ready','Collected','Not available','Cancelled'];
 const outcomes=['Completed','Pending','Not available'];
@@ -34,9 +38,9 @@ try{const raw=localStorage.getItem(storageKey);if(raw){const parsed=JSON.parse(r
 adminUnlocked=!state.settings.adminAuth?.hash;
 adminUnlocked=!state.settings.adminAuth?.hash;
 let current='Dashboard',catalogPage=0,toastTimer,promoEditorOpen=false,promoEditing=null;
-let firmwareFeed=null,firmwareError='',firmwareUnseen=[],firmwareToastKey='',timerPainters=[];
+let firmwareFeed=null,firmwareError='',firmwareUnseen=[],firmwareToastKey='',timerPainters=[],portalSyncTimer=0,portalSyncBusy=false,portalSyncPending=false;
 function toast(message){$('toast').textContent=message;$('toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',3400)}
-function save(){try{localStorage.setItem(storageKey,JSON.stringify(state));storageOK=true;return true}catch{storageOK=false;toast('Browser storage unavailable. Export a backup before closing.');return false}}
+function save(){try{localStorage.setItem(storageKey,JSON.stringify(state));storageOK=true;queuePortalSync();return true}catch{storageOK=false;toast('Browser storage unavailable. Export a backup before closing.');return false}}
 function applyTheme(){const theme=state.settings.theme==='light'?'light':'dark';document.documentElement.dataset.theme=theme;document.querySelector('meta[name="theme-color"]')?.setAttribute('content',theme==='light'?'#f3f6f3':'#202a29')}
 function el(tag,attrs={},...children){
   const n=document.createElement(tag);
@@ -157,7 +161,7 @@ function jobForm(job,service=''){
     if(!Number.isFinite(durationHours)||durationHours<.25){toast('Set a target time of at least 0.25 hours.');return}
     const savedAt=new Date().toISOString(),history=[...(j.statusHistory||[{status:j.status||'Received',date:j.date||today(),at:j.processingStartedAt||savedAt}])];
     if(history.at(-1)?.status!==d.status)history.push({status:d.status,date:today(),at:savedAt});
-    const record={...j,...d,intakePhoto:intakePhoto.value,labor:number(d.labor),deposit:number(d.deposit),serviceDurationMinutes:Math.round(durationHours*60),processingStartedAt:j.processingStartedAt||savedAt,statusHistory:history,clientUpdates:j.clientUpdates||[],clientViewEnabled:j.clientViewEnabled!==false,clientViewViews:Number(j.clientViewViews)||0,id:job?.id||uid()};
+    const record={...j,...d,intakePhoto:intakePhoto.value,labor:number(d.labor),deposit:number(d.deposit),serviceDurationMinutes:Math.round(durationHours*60),processingStartedAt:j.processingStartedAt||savedAt,statusHistory:history,clientUpdates:j.clientUpdates||[],clientViewEnabled:j.clientViewEnabled===true,clientViewViews:Number(j.clientViewViews)||0,id:job?.id||uid()};
     if(!Number.isFinite(record.labor)||record.labor<=0||!Number.isFinite(record.deposit)||record.deposit>record.labor){toast('Enter an agreed amount above zero and a deposit no greater than it.');return}
     if(job&&state.invoices.some(i=>i.jobId===job.id)&&['customer','contact','model','issue','labor','deposit','serviceType'].some(k=>(k!=='serviceType'||j.serviceType!==undefined)&&record[k]!==j[k]&&!(k==='deposit'&&!j[k]&&!record[k]))){
       toast('This job already has an invoice. Only status and internal notes can be changed.');return;
@@ -268,7 +272,7 @@ function receiptDetail(j){
   if(j.signature?.length){const canvas=el('canvas',{width:600,height:180,class:'signature-display'});drawSignature(canvas,j.signature);sheet.append(el('p',{},'Client signature · '+(j.signedAt||'')),canvas)}
   openModal('Service receipt',el('div',{},sheet,el('div',{class:'form-actions'},btn('Send on WhatsApp',()=>shareReceipt(j)),
     btn('✦ Generate receipt look',()=>{j.receiptDesign=randomPromoDesign(j.receiptDesign||'emerald-signature').id;if(save()){closeModal();receiptDetail(j);toast('Fresh receipt design generated')}},'generate-button'),
-    btn('Open client view',()=>openClientView(j),'subtle'),btn(clientViewEnabled(j)?'Turn off client view':'Enable client view',()=>toggleClientView(j),'ghost'),btn('Send client update',()=>clientUpdateForm(j),'ghost'),btn('Print / PDF',()=>window.print(),'ghost'),j.intakePhoto?btn('Save intake photo',()=>downloadPhoto(j.intakePhoto,'intake-'+(j.receiptNumber||j.id)),'ghost'):null,
+    btn('Open client view',()=>openClientView(j),'subtle'),btn('Share client link',()=>shareClientView(j),'ghost'),btn(clientViewEnabled(j)?'Turn off client view':'Enable client view',()=>toggleClientView(j),'ghost'),btn('Send client update',()=>clientUpdateForm(j),'ghost'),btn('Print / PDF',()=>window.print(),'ghost'),j.intakePhoto?btn('Save intake photo',()=>downloadPhoto(j.intakePhoto,'intake-'+(j.receiptNumber||j.id)),'ghost'):null,
     btn('Issue outcome',()=>issueOutcome(j),'subtle'),btn('Edit',()=>jobForm(j),'ghost'))));
 }
 function receiptWhatsAppText(j){
@@ -278,10 +282,18 @@ function receiptWhatsAppText(j){
     'Agreed amount: '+invoiceMoney(j.labor,currency),'Deposit: '+invoiceMoney(deposit,currency),
     'Balance: '+invoiceMoney(Math.max(0,j.labor-deposit),currency),'Status: '+(j.status||'')].join('\n');
 }
-function clientViewEnabled(j){return j.clientViewEnabled!==false}
-function clientViewUrl(j){const url=new URL('client.html',window.location.href);url.searchParams.set('job',j.id);return url.href}
-function openClientView(j){window.open(clientViewUrl(j),'_blank','noopener,noreferrer')}
-function toggleClientView(j){const previous=j.clientViewEnabled;j.clientViewEnabled=!clientViewEnabled(j);if(!save()){j.clientViewEnabled=previous;toast('Could not update client view access.');return}if($('modal').open)closeModal();render();toast(j.clientViewEnabled?'Client view enabled':'Client view turned off')}
+const clientViewLimit=10;
+function clientViewEnabled(j){return j.clientViewEnabled===true}
+function enabledClientViewCount(){return state.jobs.filter(clientViewEnabled).length}
+function clientViewUrl(j){const url=new URL('client.html',window.location.href);if(j.clientPortalToken)url.searchParams.set('token',j.clientPortalToken);else url.searchParams.set('job',j.id);return url.href}
+function newPortalToken(){const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);return btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function clientPortalPayload(j){return {business:state.settings.business||'softwaresoft',currency:j.receiptCurrency||state.settings.currency||'XAF',customer:j.customer||'',model:j.model||'',serviceType:j.serviceType||'',issue:j.issue||'',receiptNumber:j.receiptNumber||'',date:j.date||'',status:j.status||'Received',labor:number(j.labor),deposit:number(j.deposit),receiptCurrency:j.receiptCurrency||state.settings.currency||'XAF',serviceDurationMinutes:number(j.serviceDurationMinutes),processingStartedAt:j.processingStartedAt||'',statusHistory:(j.statusHistory||[]).map(x=>({status:x.status||'',date:x.date||'',at:x.at||''})),clientUpdates:(j.clientUpdates||[]).map(x=>({message:x.message||'',date:x.date||'',at:x.at||''})),outcomes:(j.outcomes||[]).filter(x=>!x.superseded).map(x=>({status:x.status||'',message:x.message||'',date:x.date||'',photo:x.photo||''}))}}
+async function portalRequest(body){if(!portalConfig.endpoint||!portalConfig.publishableKey)throw Error('Client portal project settings are missing.');const response=await fetch(portalConfig.endpoint,{method:'POST',headers:{'Content-Type':'application/json','apikey':portalConfig.publishableKey},body:JSON.stringify(body)});let data={};try{data=await response.json()}catch{}if(!response.ok)throw Error(data.error||'Cloud portal request failed.');return data}
+async function syncClientPortal(j,enabled=clientViewEnabled(j),quiet=false){if(!portalAdminKey){if(!quiet)toast('Set the staff sync key in Settings before creating a live client link.');return false}if(!j.clientPortalToken)j.clientPortalToken=newPortalToken();try{const data=await portalRequest({action:'sync',token:j.clientPortalToken,adminKey:portalAdminKey,enabled,payload:clientPortalPayload(j)});j.clientViewViews=Number(data.viewCount)||0;try{localStorage.setItem(storageKey,JSON.stringify(state))}catch{}return true}catch(error){if(!quiet)toast(error.message||'Could not sync this client view.');return false}}
+function queuePortalSync(){if(!portalAdminKey||!state.jobs.some(j=>j.clientPortalToken))return;if(portalSyncBusy){portalSyncPending=true;return}clearTimeout(portalSyncTimer);portalSyncTimer=setTimeout(async()=>{portalSyncBusy=true;try{for(const j of state.jobs.filter(x=>x.clientPortalToken))await syncClientPortal(j,clientViewEnabled(j),true)}finally{portalSyncBusy=false;if(portalSyncPending){portalSyncPending=false;queuePortalSync()}}},900)}
+async function openClientView(j){if(!clientViewEnabled(j)){toast('Enable this client view first.');return}if(!portalAdminKey){toast('Set the staff sync key in Settings before creating a live client link.');navigate('Settings');return}if(!await syncClientPortal(j,true))return;save();openModal('Client progress page',el('div',{},el('p',{class:'muted'},'Open the private page for this device.'),el('a',{class:'linkbutton',href:clientViewUrl(j),target:'_blank',rel:'noopener noreferrer'},'Open private page')));render()}
+async function shareClientView(j){if(!clientViewEnabled(j)){toast('Enable this client view first.');return}if(!await syncClientPortal(j,true))return;save();const link=clientViewUrl(j),body='Hello '+(j.customer||'')+', your private '+(j.model||'device')+' service progress page is ready. Open this link to follow updates: '+link,digits=whatsappDigits(j.contact),actions=el('div',{class:'form-actions'});if(digits)actions.append(el('a',{class:'linkbutton',href:'https://wa.me/'+digits+'?text='+encodeURIComponent(body),target:'_blank',rel:'noopener noreferrer'},'Open client WhatsApp'));actions.append(btn('Copy private link',async()=>{try{await navigator.clipboard.writeText(link);toast('Private link copied')}catch{toast('Select and copy the link below.')}},'ghost'));openModal('Share client link',el('div',{},el('p',{class:'muted'},'Share this link only with the registered client.'),el('input',{value:link,readonly:true}),actions));render()}
+async function toggleClientView(j){const previous=j.clientViewEnabled,next=!clientViewEnabled(j);if(next&&enabledClientViewCount()>=clientViewLimit){toast('Client view limit reached: turn off another client view before enabling this one.');return}if(j.clientPortalToken&&!portalAdminKey){toast('Set the staff sync key before changing this live view.');navigate('Settings');return}if(j.clientPortalToken&&!await syncClientPortal(j,next))return;j.clientViewEnabled=next;if(!save()){j.clientViewEnabled=previous;toast('Could not update client view access.');return}if($('modal').open)closeModal();render();toast(next?'Client view enabled':'Client view turned off')}
 function clientUpdateForm(j){
   const message=el('textarea',{maxlength:1200,placeholder:'Write a clear update for this client, such as parts ordered or current service progress.'}),error=el('p',{class:'muted',role:'alert'});
   const f=el('form',{},el('p',{class:'notice'},j.customer+' · '+j.model+' · '+jobServiceLabel(j)),el('div',{class:'field'},el('label',{},'Message for client',message)),el('p',{class:'muted'},'The update appears in this job’s local client view and opens a WhatsApp message for you to send.'),error,el('div',{class:'form-actions'},btn('Cancel',closeModal,'ghost'),el('button',{type:'submit'},'Save and open WhatsApp')));
@@ -542,21 +554,22 @@ function outcomeDetail(j,o){
     o.photo?btn('Share / save photo',()=>sharePhoto(o.photo,'completed-'+o.number),'ghost'):null,
     ['Completed','Not available'].includes(o.status)?btn(o.handoverStatus?'Update device handover':(o.status==='Completed'?'Record client collection':'Record device return'),()=>recordHandover(j,o),'subtle'):null,
     o.status==='Completed'&&!o.handoverStatus?btn('WhatsApp pickup reminder',()=>openPickupWhatsApp(j,o),'ghost'):null,
-    btn('Open client view',()=>openClientView(j),'subtle'),btn(clientViewEnabled(j)?'Turn off client view':'Enable client view',()=>toggleClientView(j),'ghost'),btn('Send client update',()=>clientUpdateForm(j),'ghost'),btn('Staff controls',()=>issueOutcome(j),'ghost')),el('p',{class:'muted outcome-share-hint'},'On phones that support file sharing, the receipt PNG and full message open together in the share sheet. On PCs, the complete message is prepared and the PNG downloads for attachment.')));
+    btn('Open client view',()=>openClientView(j),'subtle'),btn('Share client link',()=>shareClientView(j),'ghost'),btn(clientViewEnabled(j)?'Turn off client view':'Enable client view',()=>toggleClientView(j),'ghost'),btn('Send client update',()=>clientUpdateForm(j),'ghost'),btn('Staff controls',()=>issueOutcome(j),'ghost')),el('p',{class:'muted outcome-share-hint'},'The private progress link opens the client’s view on their phone. Completed and declined outcomes still use the receipt sharing flow.')));
 }
-function deleteJob(j){
+async function deleteJob(j){
   const invoiceCount=state.invoices.filter(i=>i.jobId===j.id).length,receiptCount=j.outcomes?.length||0;
   const detail=[invoiceCount?`${invoiceCount} linked invoice${invoiceCount===1?'':'s'}`:null,receiptCount?`${receiptCount} outcome receipt${receiptCount===1?'':'s'}`:null].filter(Boolean).join(' and ');
   if(!confirm(`Delete the saved job for ${j.customer} · ${j.model}?${detail?` This also deletes ${detail}.`:''} This cannot be undone.`))return;
+  if(j.clientPortalToken&&clientViewEnabled(j)&&!await syncClientPortal(j,false))return;
   const previousJobs=state.jobs,previousInvoices=state.invoices;
   state.jobs=state.jobs.filter(x=>x.id!==j.id);state.invoices=state.invoices.filter(i=>i.jobId!==j.id);
   if(!save()){state.jobs=previousJobs;state.invoices=previousInvoices;toast('Could not delete the job. Browser storage may be unavailable.');return}
   render();toast('Job and linked records deleted');
 }
-function jobTable(jobs){return table(['Device','Customer','Status','Received','Time in process','Client views',''],jobs.map(j=>[
+function jobTable(jobs){return table(['Device','Customer','Status','Received','Time in process','Client views (local)',''],jobs.map(j=>[
   j.model,j.customer,badge(j.status),j.date,serviceTimerBar(j),String(Number(j.clientViewViews)||0)+' local opens',el('div',{class:'row-actions'},btn('Intake receipt',()=>receiptDetail(j),'ghost'),
     btn('Issue outcome',()=>issueOutcome(j),'subtle'),j.outcomes?.length?btn('Latest outcome',()=>outcomeDetail(j,j.outcomes[j.outcomes.length-1]),'ghost'):null,
-    btn('Open client view',()=>openClientView(j),'subtle'),btn(clientViewEnabled(j)?'Turn off client view':'Enable client view',()=>toggleClientView(j),'ghost'),btn('Send client update',()=>clientUpdateForm(j),'ghost'),btn('Edit',()=>jobForm(j),'ghost'),btn('Invoice',()=>invoiceForm(j),'ghost'),btn('Delete',()=>deleteJob(j),'danger'))
+    btn('Open client view',()=>openClientView(j),'subtle'),btn('Share client link',()=>shareClientView(j),'ghost'),btn(clientViewEnabled(j)?'Turn off client view':'Enable client view',()=>toggleClientView(j),'ghost'),btn('Send client update',()=>clientUpdateForm(j),'ghost'),btn('Edit',()=>jobForm(j),'ghost'),btn('Invoice',()=>invoiceForm(j),'ghost'),btn('Delete',()=>deleteJob(j),'danger'))
 ]));}
 function durationLabel(minutes){const value=Math.max(0,Math.ceil(Number(minutes)||0)),hours=Math.floor(value/60),mins=value%60;return hours?hours+'h '+String(mins).padStart(2,'0')+'m':value+'m'}
 function serviceTimerBar(job){
@@ -580,7 +593,7 @@ function jobsView(){
   const q=el('input',{type:'search',placeholder:'Search jobs or customers'}),s=el('select',{},el('option',{value:''},'All statuses'),statuses.map(x=>el('option',{value:x},x))),list=el('div');
   const draw=()=>{const term=q.value.toLowerCase(),rows=[...state.jobs].reverse().filter(j=>[j.customer,j.model,j.serviceType,j.issue].join(' ').toLowerCase().includes(term)&&(!s.value||j.status===s.value));list.replaceChildren(rows.length?jobTable(rows):empty('No matching jobs','Add a repair job or change the filters.'))};
   q.oninput=draw;s.onchange=draw;draw();
-  return el('div',{},heading('Repair jobs','Track devices from intake to collection.',btn('+ New repair job',()=>jobForm())),el('div',{class:'notice'},'Client views are private to one job and update across tabs in this browser. A client’s separate phone needs shared cloud storage; WhatsApp updates can still be prepared for you to send.'),panel('Job register',el('div',{},el('div',{class:'toolbar'},q,s),list)));
+  return el('div',{},heading('Repair jobs','Track devices from intake to collection.',btn('+ New repair job',()=>jobForm())),el('div',{class:'notice'},`Up to 10 client views can be live at once. Enable a job, then use Share client link to send its private progress page by WhatsApp. Staff updates sync to that page when cloud sync is configured.`),panel('Job register',el('div',{},el('div',{class:'toolbar'},q,s),list)));
 }
 const promoDesigns=[
   {id:'emerald-signature',name:'Emerald signature',layout:'signature',palette:'emerald'},
@@ -897,6 +910,12 @@ function adminAccessPanel(){
   const enabled=Boolean(state.settings.adminAuth?.hash);
   return panel('Administrator access',el('div',{},el('p',{class:'lead'},enabled?'Administrator password is enabled for this browser.':'Create a password to lock the staff workspace when it is reopened.'),el('p',{class:'muted'},'The password is stored as a salted hash. It locks the staff interface; local browser data and exported backups are not encrypted.'),el('div',{class:'form-actions'},btn(enabled?'Change administrator password':'Create administrator password',adminPasswordForm,'ghost'),enabled?btn('Lock staff workspace',lockAdmin,'subtle'):null)));
 }
+function clientPortalSettingsPanel(){
+  const key=el('input',{type:'password',autocomplete:'new-password',value:portalAdminKey,placeholder:'Paste the same staff key saved in Supabase'}),error=el('p',{class:'muted',role:'alert'});
+  const form=el('form',{},el('div',{class:'field'},el('label',{},'Staff cloud sync key',key)),el('p',{class:'muted'},'This staff-only key must match PORTAL_ADMIN_KEY in Supabase Edge Function secrets. The publishable project key is already configured and is public by design. Keep the staff key private; it stays in this browser and is not included in workspace backups.'),error,el('div',{class:'form-actions'},btn('Generate secure key',()=>{key.value=newPortalToken();key.type='text'},'ghost'),btn('Copy key',async()=>{try{await navigator.clipboard.writeText(key.value);toast('Sync key copied to clipboard')}catch{toast('Select and copy the key from the field')}} ,'ghost'),el('button',{type:'submit'},portalAdminKey?'Update staff sync key':'Save staff sync key')));
+  form.onsubmit=e=>{e.preventDefault();const value=key.value.trim();if(value.length<32){error.textContent='Use a randomly generated key with at least 32 characters.';return}try{localStorage.setItem(portalSecretKey,value);portalAdminKey=value;error.textContent='';queuePortalSync();toast('Cloud sync key saved on this browser')}catch{error.textContent='Could not save the key in this browser.'}};
+  return panel('Client progress links',el('div',{},el('p',{class:'lead'},'Private live links let clients view one device’s status, timer, messages and outcome from their own phone.'),el('p',{class:'muted'},'The cloud function and database must be deployed before these links are live. Add the same strong random staff key to Supabase as PORTAL_ADMIN_KEY and below. The app allows up to 10 active client views; turning one off frees a place.'),form));
+}
 function settingsView(){
   const settingsForm=el('form',{},el('div',{class:'fields'},field('Business name','business',state.settings.business,'text',{required:true}),
     field('Business WhatsApp for client ratings','businessWhatsApp',state.settings.businessWhatsApp||'','tel',{placeholder:'International format, e.g. +237 6xx xxx xxx'}),
@@ -906,7 +925,7 @@ function settingsView(){
   settingsForm.onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(settingsForm));if(d.businessWhatsApp&&!whatsappDigits(d.businessWhatsApp)){toast('Enter a valid business WhatsApp number with country code');return}state.settings={...state.settings,business:d.business,businessWhatsApp:d.businessWhatsApp||'',currency:d.currency,theme:d.theme};applyTheme();if(save())toast('Settings saved');render()};
   const pickupSettings=el('div',{},el('p',{class:'lead'},'Set an expected pickup time on a completed service receipt. Device Desk reminds you one hour before, then flags it as uncollected and prepares a WhatsApp follow-up.'),el('p',{class:'muted'},'Browser notifications work while Device Desk is open. If a reminder is missed or notifications are off, the desk shows it when opened again. WhatsApp follow-ups open with a message ready; they are not sent automatically.'),el('p',{class:'muted'},'Uncollected completed phones: '+pickupReminderEntries().length),btn(state.settings.pickupNotifications&&'Notification'in window&&Notification.permission==='granted'?'Browser notifications enabled':'Enable browser notifications',enablePickupNotifications,state.settings.pickupNotifications?'subtle':'ghost'));
   return el('div',{class:'settings-grid'},heading('Settings','Manage your workspace and backups.'),
-    panel('Business details',settingsForm),adminAccessPanel(),panel('Pickup reminders',pickupSettings),panel('Backup and restore',el('div',{},el('p',{class:'lead'},'Backups contain customer and business records. Keep them in a private location. Restoring replaces this browser’s workspace.'),
+    panel('Business details',settingsForm),clientPortalSettingsPanel(),adminAccessPanel(),panel('Pickup reminders',pickupSettings),panel('Backup and restore',el('div',{},el('p',{class:'lead'},'Backups contain customer and business records. Keep them in a private location. Restoring replaces this browser’s workspace.'),
       el('div',{class:'form-actions'},btn('Export backup',downloadBackup,'ghost'),btn('Restore backup',()=>$('restoreInput').click())))));
 }
 $('restoreInput').onchange=async e=>{
