@@ -1,0 +1,4 @@
+Mediabunny 1.66.8, unmodified browser bundle.
+Copyright its respective contributors. Licensed under MPL-2.0; see MEDIABUNNY-LICENSE.txt.
+Source and versioned distribution: https://www.npmjs.com/package/mediabunny/v/1.66.8
+Source repository: https://github.com/Vanilagy/mediabunny

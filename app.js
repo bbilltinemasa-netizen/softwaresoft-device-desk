@@ -981,7 +981,9 @@ function promoForm(existing){
   const options=promotionOptions(p,()=>drawPreview());
   let searchTimer;
   function updateSuggestions(){clearTimeout(searchTimer);searchTimer=setTimeout(()=>{const q=device.value.trim().toLowerCase();suggestions.replaceChildren(...(q?catalog.filter(x=>[x.brand,x.model,x.code].join(' ').toLowerCase().includes(q)).slice(0,12).map(x=>el('option',{value:x.brand+' '+x.model+(x.code?' ('+x.code+')':'')})):[]));},100)}
-  function drawPreview(){preview.replaceChildren(PromoDesign.card({...options.value,business:state.settings.business,title:title.value,device:device.value,description:desc.value,image:selected},false))}
+  let stopMotion=()=>{};
+  function drawPreview(){stopMotion();const canvas=el('canvas',{class:'promo-motion-preview',width:PromoMotion.W,height:PromoMotion.H,'aria-label':'Animated promotion preview'});
+    preview.replaceChildren(canvas);stopMotion=PromoMotion.preview(canvas,{...options.value,business:state.settings.business,title:title.value,device:device.value,description:desc.value},selected)}
   [title,device,desc,cta].forEach(x=>x.addEventListener('input',()=>{if(x===device){updateSuggestions();if(selected&&device.value.trim()!==selectedModel){selected='';imageCredit=''}}drawPreview()}));designSelect.addEventListener('change',drawPreview);
   imageInput.onchange=async()=>{const f=imageInput.files?.[0];if(!f)return;imageBusy=true;error.textContent='Loading image…';try{if(!f.type.startsWith('image/')||f.size>12*1024*1024)throw Error('Choose an image under 12 MB.');selected=await resizePhoto(f);selectedModel=device.value.trim();imageCredit='';error.textContent='Uploaded image selected.';drawPreview()}catch(e){error.textContent=e.message||'Could not read the image.'}finally{imageBusy=false;imageInput.value=''}};
   function chooseImage(url,name,credit){selected=url;selectedModel=device.value.trim();imageCredit=credit||name;error.textContent='Commons image selected. Credit will be included in the exported promo.';drawPreview()}
@@ -1038,8 +1040,28 @@ async function promoImageBlob(p){
 }
 function promoShare(p){
   if(!p.published){toast('Publish this promotion first to share its interactive page.');return}
-  const link=PromoDesign.url(p.id);
-  openWhatsAppShare({title:'Share service announcement',message:[p.title,p.device,p.description,'Check supported models and chat with us: '+link].filter(Boolean).join('\n'),trackingUrl:link,makeImage:()=>promoImageBlob(p),filename:'softwaresoft-service.png'});
+  const link=PromoDesign.url(p.id),filename='softwaresoft-'+(p.service||'promotion').replace(/[^a-z0-9]+/gi,'-').toLowerCase()+'.mp4';
+  clearSharePreview();const generation=shareGeneration,caption=el('textarea',{rows:5,'aria-label':'Promotion message'});
+  caption.value=[p.title,p.device,p.description,'Check supported models and order: '+link].filter(Boolean).join('\n');
+  const phone=el('input',{type:'tel',placeholder:'+237… (optional)'}),status=el('p',{class:'share-help',role:'status'},'Preparing your motion video…');
+  const chat=el('a',{class:'linkbutton share-primary',href:'#',target:'_blank',rel:'noopener noreferrer'},'Open WhatsApp with message');
+  const update=()=>{const digits=whatsappDigits(phone.value);chat.href='https://wa.me/'+(digits||'')+'?text='+encodeURIComponent(caption.value)};
+  phone.oninput=update;caption.oninput=update;chat.onclick=e=>{if(phone.value.trim()&&!whatsappDigits(phone.value)){e.preventDefault();status.textContent='Enter the full WhatsApp number with country code.'}};update();
+  const preview=el('div',{class:'share-preview'}),actions=el('div',{class:'share-actions'}),native=btn('Share motion video',()=>{},'share-primary');native.disabled=true;actions.append(native,chat);
+  const copy=btn('Copy message and link',async()=>{try{await navigator.clipboard.writeText(caption.value);toast('Message copied')}catch{caption.focus();caption.select()}},'ghost');
+  actions.append(copy,el('a',{class:'linkbutton ghost',href:link,target:'_blank',rel:'noopener noreferrer'},'Preview client page'));
+  openModal('Share motion promotion',el('div',{class:'share-panel'},status,preview,actions,el('p',{class:'share-help'},'Choose WhatsApp in the share sheet. On desktop, save the video and attach it in the chat. Keep the page link in the message for ordering.'),
+    el('div',{class:'field'},el('label',{},'Recipient WhatsApp number (optional)',phone)),el('div',{class:'field'},el('label',{},'Message',caption))));
+  const data={...p,business:state.settings.business};
+  PromoMotion.exportVideo(data,n=>{if(generation!==shareGeneration||!$('modal').open)throw new DOMException('Cancelled','AbortError');status.textContent='Preparing motion video… '+Math.round(n*100)+'%'}).then(blob=>{
+    if(generation!==shareGeneration||!$('modal').open)return;
+    sharePreviewUrl=URL.createObjectURL(blob);const video=el('video',{src:sharePreviewUrl,controls:true,loop:true,playsInline:true,class:'promo-share-video'});
+    preview.replaceChildren(video,el('a',{class:'linkbutton ghost',href:sharePreviewUrl,download:filename},'Save MP4 video'));
+    status.textContent='Motion video ready. The client page link stays in your message.';
+    const file=new File([blob],filename,{type:'video/mp4'});
+    if(navigator.share&&navigator.canShare?.({files:[file]})){native.disabled=false;native.onclick=()=>navigator.share({files:[file],text:caption.value,title:p.title}).catch(e=>{if(e.name!=='AbortError')status.textContent='Share sheet unavailable. Save the video and open WhatsApp.'})}
+    else native.remove();
+  }).catch(e=>{if(generation!==shareGeneration||e.name==='AbortError')return;native.remove();status.textContent=e.message||'Video export failed. You can still share the client link.'});
 }
 async function promotionRequest(body){
   const endpoint=portalConfig.endpoint?.replace(/client-portal$/,'service-promotions');if(!endpoint)throw Error('Promotion cloud settings are missing.');
@@ -1075,7 +1097,7 @@ function promosView(){
   if(!promosLoaded&&!promosLoading)queueMicrotask(loadPublishedPromos);
   const local=state.promos.map(p=>p.published?(publishedPromos.find(x=>x.id===p.id)||p):p);
   const combined=[...local,...publishedPromos.filter(p=>!local.some(x=>x.id===p.id))];
-  const cards=combined.reverse().map(p=>el('article',{class:'promo-saved-card'},el('div',{class:'promo-saved-thumb'},el('span',{},'S'),el('strong',{},p.device||'All phone models')),el('div',{class:'promo-saved-info'},el('h3',{},p.title),el('p',{class:'muted'},(p.published?'Published · ':'Draft · ')+(p.description||'Service announcement')),el('div',{class:'row-actions'},btn('Edit',()=>{promoEditing=p;promoEditorOpen=true;render()},'ghost'),btn(p.published?'Unpublish':'Publish',()=>setPromotionPublished(p,!p.published),'subtle'),p.published?btn('Share link',()=>promoShare(p)):null,btn('Download PNG',()=>promoDownload(p),'ghost'),btn('Delete',async()=>{if(!confirm('Delete this saved promo?'))return;if(p.published){await setPromotionPublished(p,false);if(p.published)return}state.promos=state.promos.filter(x=>x.id!==p.id);if(save())render()},'danger')))));
+  const cards=combined.reverse().map(p=>el('article',{class:'promo-saved-card'},el('div',{class:'promo-saved-thumb'},el('span',{},'S'),el('strong',{},p.device||'All phone models')),el('div',{class:'promo-saved-info'},el('h3',{},p.title),el('p',{class:'muted'},(p.published?'Published · ':'Draft · ')+(p.description||'Service announcement')),el('div',{class:'row-actions'},btn('Edit',()=>{promoEditing=p;promoEditorOpen=true;render()},'ghost'),btn(p.published?'Unpublish':'Publish',()=>setPromotionPublished(p,!p.published),'subtle'),p.published?btn('Share motion',()=>promoShare(p)):null,btn('Download PNG',()=>promoDownload(p),'ghost'),btn('Delete',async()=>{if(!confirm('Delete this saved promo?'))return;if(p.published){await setPromotionPublished(p,false);if(p.published)return}state.promos=state.promos.filter(x=>x.id!==p.id);if(save())render()},'danger')))));
   const start=()=>{promoEditing=null;promoEditorOpen=true;render()};
   return el('div',{},heading('Promotion services','Manage client-facing service pages and share interactive announcements.',btn('+ New promotion',start)),
     el('div',{class:'actions'},el('a',{class:'linkbutton',href:PromoDesign.url(),target:'_blank',rel:'noopener noreferrer'},'Open client promotions'),btn('Refresh published',loadPublishedPromos,'ghost')),
