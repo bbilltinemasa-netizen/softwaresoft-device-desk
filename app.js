@@ -680,6 +680,11 @@ function durationLabel(minutes){
   const value=Math.max(0,Math.round(Number(minutes)||0)),hours=Math.floor(value/60),mins=value%60;
   return hours?hours+'h '+String(mins).padStart(2,'0')+'m':value+'m';
 }
+function clockDuration(milliseconds,roundUp=false){
+  const seconds=Math.max(0,Math[roundUp?'ceil':'floor'](milliseconds/1000));
+  const hours=Math.floor(seconds/3600),minutes=Math.floor(seconds%3600/60),rest=seconds%60;
+  return hours+'h '+String(minutes).padStart(2,'0')+'m '+String(rest).padStart(2,'0')+'s';
+}
 function serviceTiming(job,now=Date.now()){
   const start=Date.parse(job.processingStartedAt||''),target=Number(job.serviceDurationMinutes)*60000,finished=finishedStatuses.includes(job.status);
   if(!Number.isFinite(start)||!Number.isFinite(target)||target<=0)return {tone:'unset',finished};
@@ -710,9 +715,9 @@ function serviceTimerBar(job){
     label.textContent=({complete:'Service completed',stopped:'Service stopped',approval:'Waiting for administrator approval',warning:'Almost due',ontrack:'In process'})[t.tone];
     due.textContent=t.finished?'Target '+durationLabel(t.target/60000):'Due '+deadlineLabel(t.deadline);
     if(t.elapsed===null)detail.textContent='Completion time was not recorded.';
-    else if(t.finished)detail.textContent=durationLabel(Math.floor(t.elapsed/60000))+' elapsed · '+durationLabel(t.target/60000)+' target';
-    else if(t.tone==='approval')detail.textContent='Out of time · '+durationLabel(Math.ceil((t.elapsed-t.target)/60000))+' over';
-    else detail.textContent=durationLabel(Math.floor(t.elapsed/60000))+' elapsed · '+durationLabel(Math.ceil((t.target-t.elapsed)/60000))+' remaining';
+    else if(t.finished)detail.textContent=clockDuration(t.elapsed)+' elapsed · '+durationLabel(t.target/60000)+' target';
+    else if(t.tone==='approval')detail.textContent='Out of time · '+clockDuration(t.elapsed-t.target)+' over';
+    else detail.textContent=clockDuration(t.elapsed)+' elapsed · '+clockDuration(t.target-t.elapsed,true)+' remaining';
     track.setAttribute('aria-valuetext',label.textContent+' · '+detail.textContent);
   };
   paint.isAttached=()=>wrap.isConnected;timerPainters.push(paint);paint();return wrap;
