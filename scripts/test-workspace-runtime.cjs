@@ -37,8 +37,8 @@ function device(initial, access = { state: 'approved', role: 'owner', username: 
   const storage = new Map();
   const context = { module: { exports: {} }, indexedDB, fetch, URL, URLSearchParams, AbortController, setTimeout, clearTimeout, navigator: {}, atob,
     crypto: require('node:crypto').webcrypto, localStorage: { getItem: k=>storage.get(k), setItem: (k,v)=>storage.set(k,v), removeItem: k=>storage.delete(k) },
-    location: { hash: '', origin: 'https://example.test', pathname: '/desk/' },
-    sessionStorage: { getItem: () => JSON.stringify({ access_token: 'x.eyJzdWIiOiJ0ZXN0LXVzZXIifQ.x', refresh_token: 'test-refresh', expires_at: 9999999999 }) } };
+    location: { hash: '#access_token=x.eyJzdWIiOiJ0ZXN0LXVzZXIifQ.x&refresh_token=test-refresh&expires_in=9999999999', origin: 'https://example.test', pathname: '/desk/' },
+    history: { state:null, replaceState() {} }, sessionStorage: { removeItem() {} } };
   vm.runInNewContext(source, context);
   const sync = context.module.exports.create({
     config: { endpoint: 'https://example.test/functions/v1/client-portal', publishableKey: 'test' },

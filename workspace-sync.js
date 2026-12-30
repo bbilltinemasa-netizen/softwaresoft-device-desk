@@ -64,7 +64,7 @@
     const baseName = 'softwaresoft.deviceDesk.workspaceBase.v1';
     const sessionName = 'softwaresoft.deviceDesk.staffSession.v1';
     const deviceNameKey = 'softwaresoft.deviceDesk.deviceTokens.v1';
-    let session, deviceToken, refreshing, suspended=false, access = { state: 'checking' };
+    let session, deviceToken, refreshing, authEpoch=0, suspended=false, access = { state: 'checking' };
     function bindDevice(token) {
       try {
         const part=token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
@@ -76,15 +76,15 @@
         localStorage.setItem(deviceNameKey,JSON.stringify(tokens));deviceToken=tokens[user];
       } catch { deviceToken=''; }
     }
+    // Never restore a browser session after reopening or reloading the desk.
+    try { sessionStorage.removeItem(sessionName); } catch {}
     try {
-      session = JSON.parse(sessionStorage.getItem(sessionName) || 'null');
       const fragment = new URLSearchParams(location.hash.slice(1));
       if (fragment.has('access_token') && fragment.has('refresh_token')) {
         session = {
           access_token: fragment.get('access_token'), refresh_token: fragment.get('refresh_token'),
           expires_at: Math.floor(Date.now() / 1000) + Number(fragment.get('expires_in') || 3600)
         };
-        sessionStorage.setItem(sessionName, JSON.stringify(session));
         history.replaceState(history.state, '', location.pathname + location.search);
       }
     } catch { session = null; }
@@ -93,10 +93,13 @@
     function saveSession(value) {
       session = value;
       if(value)suspended=false;
-      try {
-        if (value) sessionStorage.setItem(sessionName, JSON.stringify(value));
-        else sessionStorage.removeItem(sessionName);
-      } catch {}
+      try { sessionStorage.removeItem(sessionName); } catch {}
+    }
+    function lockOnExit() {
+      authEpoch++;
+      const wasSignedIn=Boolean(session?.access_token);
+      suspended=true;saveSession(null);deviceToken='';
+      if(wasSignedIn){setAccess({state:'signed-out'});report('setup','Staff sign-in needed')}
     }
     async function authRequest(url, body, accessToken) {
       const headers = { 'Content-Type': 'application/json', apikey: options.config.publishableKey };
@@ -118,11 +121,13 @@
       if (!session?.access_token) return '';
       if (session.expires_at > Date.now() / 1000 + 60) return session.access_token;
       if(!refreshing)refreshing=(async()=>{
+        const epoch=authEpoch,refreshToken=session.refresh_token;
         try {
-          const data = await authRequest(authUrl('token?grant_type=refresh_token'), { refresh_token: session.refresh_token });
+          const data = await authRequest(authUrl('token?grant_type=refresh_token'), { refresh_token: refreshToken });
+          if(epoch!==authEpoch)return '';
           saveSession({ access_token: data.access_token, refresh_token: data.refresh_token, expires_at: data.expires_at || Math.floor(Date.now()/1000) + data.expires_in });
           return session.access_token;
-        } catch { saveSession(null); return ''; }
+        } catch { if(epoch===authEpoch)saveSession(null); return ''; }
       })().finally(()=>{refreshing=null});
       return refreshing;
     }
@@ -149,8 +154,10 @@
       }catch{return null}finally{clearTimeout(timeout)}
     }
     async function signInPassword(username, password, skipAccessCheck=false) {
+      const epoch=authEpoch;
       const email = username.includes('@') ? username.trim().toLowerCase() : username.trim().toLowerCase() + '@staff.device-desk.invalid';
       const data = await authRequest(authUrl('token?grant_type=password'), { email, password });
+      if(epoch!==authEpoch)throw Error('Sign in again to continue.');
       saveSession({ access_token: data.access_token, refresh_token: data.refresh_token, expires_at: data.expires_at || Math.floor(Date.now()/1000) + data.expires_in });
       bindDevice(data.access_token);
       if(!skipAccessCheck) await checkAccess();
@@ -223,8 +230,9 @@
     }
     async function checkAccess() {
       if (!session?.access_token || !deviceToken) { setAccess({ state: 'signed-out' }); return access; }
-      try { setAccess(await request({ action: 'me' })); }
-      catch (error) { setAccess({ state: 'access-error', detail: error.message }); }
+      const epoch=authEpoch;
+      try { const result=await request({ action: 'me' });if(epoch===authEpoch)setAccess(result); }
+      catch (error) { if(epoch===authEpoch)setAccess({ state: 'access-error', detail: error.message }); }
       return access;
     }
     async function staffAction(action, values = {}) {
@@ -349,7 +357,8 @@
       checkAccess().then(() => schedule());
       setInterval(async () => { if (!document.hidden) { await checkAccess(); sync(); } }, 15000);
       window.addEventListener('online', schedule);
-      document.addEventListener('visibilitychange', () => { if (!document.hidden) schedule(); });
+      document.addEventListener('visibilitychange', () => { if (document.hidden) lockOnExit(); else schedule(); });
+      window.addEventListener('pagehide',lockOnExit);
       document.addEventListener('focusout', () => { if (status.state === 'waiting') schedule(); });
     }
     return { start, schedule, sync, signIn, signInPassword, setupAdministrator, getSetupStatus, verifyEmailLink, signOut, clearSyncedCache, checkAccess, staffAction, updateAdminLogin, claimOwner, recoverOwner, setPassword, requestDevice, can, canChange,
