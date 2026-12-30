@@ -76,3 +76,18 @@ body.admin-locked .shell{margin-left:0}
 .portal-status[data-state=setup],.portal-status[data-state=checking]{color:#a7781d;border-color:#bd943c;background:#d5a33d18}
 .portal-status[data-state=error]{color:#d64d50;border-color:#d64d5070;background:#d64d5015}
 .portal-status[data-state=paused]{color:#a276da;border-color:#a276da70;background:#a276da18}
+.workspace-status{border:1px solid var(--line);background:var(--panel2);color:var(--muted);border-radius:999px;padding:7px 11px;font-size:12px;font-weight:650;white-space:nowrap;cursor:pointer}
+.workspace-status[data-state=live]{color:#15834b;border-color:#30965d;background:#2cbe6520}
+.workspace-status[data-state=error],.workspace-status[data-state=conflict]{color:#c45a36;border-color:#c45a3670}
+.workspace-status[data-state=syncing],.workspace-status[data-state=waiting]{color:#a7781d;border-color:#bd943c}
+@media(max-width:760px){
+  .desk-topbar .workspace-status{max-width:110px;white-space:normal;line-height:1.15;padding:5px 7px;font-size:10px}
+  .desk-topbar #crumb{display:none}
+}
+.staff-access-card{max-width:520px;margin:24px auto;display:grid;gap:14px}
+.staff-access-card form,.permission-list{display:grid;gap:10px}
+.staff-access-card details{border-top:1px solid var(--line);padding-top:12px}
+.staff-access-card summary{cursor:pointer}
+.device-approval-code{font-size:28px;letter-spacing:.16em;color:var(--green)}
+.permission-list label{display:flex;align-items:center;gap:8px}
+.permission-list input{width:auto}

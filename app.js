@@ -23,6 +23,7 @@ const firmwareSeenKey='softwaresoft.deviceDesk.firmwareSeen.v1';
 const number=v=>Math.max(0,Number(v)||0);
 const validPhoto=p=>!p||(typeof p==='string'&&p.length<2000000&&/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(p));
 let state=fresh(),storageOK=true;
+let workspaceSync=null,workspaceReady=false;
 let adminUnlocked=true;
 function validState(s){
   return s&&s.version===1&&s.settings&&typeof s.settings.business==='string'&&
@@ -35,13 +36,21 @@ function validState(s){
     s.invoices.every(i=>i&&typeof i.id==='string'&&typeof i.number==='string'&&Array.isArray(i.lines)&&i.lines.every(l=>l&&typeof l.description==='string'&&Number.isFinite(l.qty)&&l.qty>0&&Number.isFinite(l.price)&&l.price>=0));
 }
 try{const raw=localStorage.getItem(storageKey);if(raw){const parsed=JSON.parse(raw);if(validState(parsed))state={...parsed,settings:{...parsed.settings,theme:parsed.settings.theme||'dark'},promos:parsed.promos||[]};else storageOK=false}}catch{storageOK=false}
-adminUnlocked=!state.settings.adminAuth?.hash;
-adminUnlocked=!state.settings.adminAuth?.hash;
+adminUnlocked=true;
 let current='Dashboard',catalogPage=0,toastTimer,promoEditorOpen=false,promoEditing=null;
 let firmwareFeed=null,firmwareError='',firmwareUnseen=[],firmwareToastKey='',timerPainters=[],portalSyncTimer=0,portalSyncBusy=false,portalSyncPending=false;
 const portalConnections=new Map(),portalWrites=new Map();
 function toast(message){$('toast').textContent=message;$('toast').style.display='block';clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').style.display='none',3400)}
-function save(){try{localStorage.setItem(storageKey,JSON.stringify(state));storageOK=true;queuePortalSync();return true}catch{storageOK=false;toast('Browser storage unavailable. Export a backup before closing.');return false}}
+function save(){
+  if(!workspaceSync){toast('Staff access is unavailable. Reload Device Desk.');return false}
+  try{
+    const raw=localStorage.getItem(storageKey),previous=raw?JSON.parse(raw):fresh();
+    if(workspaceSync&&!workspaceSync.canChange(DeviceDeskWorkspace.snapshot(previous),DeviceDeskWorkspace.snapshot(state))){
+      state={...previous,promos:previous.promos||[]};toast('Administrator permission is required for this change.');setTimeout(render,0);return false;
+    }
+    localStorage.setItem(storageKey,JSON.stringify(state));storageOK=true;workspaceSync?.schedule();queuePortalSync();return true;
+  }catch{storageOK=false;toast('Browser storage unavailable. Export a backup before closing.');return false}
+}
 function applyTheme(){const theme=state.settings.theme==='light'?'light':'dark';document.documentElement.dataset.theme=theme;document.querySelector('meta[name="theme-color"]')?.setAttribute('content',theme==='light'?'#f3f6f3':'#202a29')}
 function el(tag,attrs={},...children){
   const n=document.createElement(tag);
@@ -382,6 +391,10 @@ function clientLinkOptions(j){
 function newPortalToken(){const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);return btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function clientPortalPayload(j){return {business:state.settings.business||'softwaresoft',currency:j.receiptCurrency||state.settings.currency||'XAF',customer:j.customer||'',model:j.model||'',serviceType:j.serviceType||'',issue:j.issue||'',receiptNumber:j.receiptNumber||'',date:j.date||'',status:j.status||'Received',labor:number(j.labor),deposit:number(j.deposit),receiptCurrency:j.receiptCurrency||state.settings.currency||'XAF',serviceDurationMinutes:number(j.serviceDurationMinutes),processingStartedAt:j.processingStartedAt||'',statusHistory:(j.statusHistory||[]).map(x=>({status:x.status||'',date:x.date||'',at:x.at||''})),clientUpdates:(j.clientUpdates||[]).map(x=>({message:x.message||'',date:x.date||'',at:x.at||''})),outcomes:(j.outcomes||[]).filter(x=>!x.superseded).map(x=>({status:x.status||'',message:x.message||'',date:x.date||'',photo:x.photo||''}))}}
 async function portalRequest(body){
+  if(body.action==='sync'){
+    if(!workspaceSync)throw Error('Staff access is unavailable.');
+    return workspaceSync.staffAction('portal-sync',{body});
+  }
   if(!portalConfig.endpoint||!portalConfig.publishableKey)throw Error('Client portal project settings are missing.');
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
   try{const response=await fetch(portalConfig.endpoint,{method:'POST',cache:'no-store',signal:controller.signal,headers:{'Content-Type':'application/json','apikey':portalConfig.publishableKey},body:JSON.stringify(body)});
@@ -389,7 +402,7 @@ async function portalRequest(body){
   }catch(e){if(e.name==='AbortError')throw Error('Cloud connection timed out. Check the internet and try again.');throw e}finally{clearTimeout(timeout)}
 }
 async function refreshPortalCounts(){
-  if(!adminUnlocked||!portalAdminKey||document.visibilityState==='hidden')return;
+  if(!adminUnlocked||!workspaceSync?.can('jobs')||document.visibilityState==='hidden')return;
   let changed=false,retry=false;
   for(const j of state.jobs.filter(clientViewEnabled)){
     if(!j.clientPortalToken){retry=true;continue}
@@ -408,7 +421,7 @@ async function refreshPortalCounts(){
 let portalLastError='';
 function portalConnection(j){
   if(!clientViewEnabled(j))return {state:'off',label:'Client view off'};
-  if(!portalAdminKey)return {state:'setup',label:'Live setup needed'};
+  if(!workspaceSync?.can('jobs'))return {state:'setup',label:'Staff permission needed'};
   return portalConnections.get(j.id)||{state:'checking',label:'Checking live connection…'};
 }
 function setPortalConnection(j,stateName,label,error=''){
@@ -416,23 +429,25 @@ function setPortalConnection(j,stateName,label,error=''){
   for(const n of document.querySelectorAll('[data-portal-status]'))if(n.dataset.portalStatus===j.id){n.textContent=label;n.dataset.state=stateName;n.title=error||label}
 }
 async function syncClientPortal(j,enabled=clientViewEnabled(j),quiet=false){
-  if(!portalAdminKey){portalLastError='Save the staff cloud sync key in Settings first.';setPortalConnection(j,'setup','Live setup needed',portalLastError);if(!quiet)toast(portalLastError);return false}
+  if(!workspaceSync?.can('jobs')){portalLastError='Administrator permission to manage jobs is required.';setPortalConnection(j,'setup','Staff permission needed',portalLastError);if(!quiet)toast(portalLastError);return false}
   const previous=portalWrites.get(j.id)||Promise.resolve();
   const task=previous.catch(()=>{}).then(async()=>{
     setPortalConnection(j,'checking','Connecting to cloud…');
     try{
       const token=j.clientPortalToken||newPortalToken();
-      const data=await portalRequest({action:'sync',token,adminKey:portalAdminKey,enabled,payload:clientPortalPayload(j),legacyId:legacyJobId(j.id)?j.id.toLowerCase():undefined});
+      const data=await portalRequest({action:'sync',token,enabled,payload:clientPortalPayload(j),legacyId:legacyJobId(j.id)?j.id.toLowerCase():undefined});
       if(data.enabled!==enabled)throw Error('The cloud did not confirm this view.');
       j.clientPortalToken=token;j.clientViewViews=Number(data.viewCount)||0;
       try{localStorage.setItem(storageKey,JSON.stringify(state))}catch{}
+      workspaceSync?.schedule();
       setPortalConnection(j,enabled?'live':'off',enabled?'Live connected':'Client view off');return true;
     }catch(error){portalLastError=error.message||'Could not sync this client view.';setPortalConnection(j,'error','Live sync failed',portalLastError);if(!quiet)toast(portalLastError);return false}
   });
   portalWrites.set(j.id,task);try{return await task}finally{if(portalWrites.get(j.id)===task)portalWrites.delete(j.id)}
 }
 function queuePortalSync(){
-  if(!adminUnlocked||!portalAdminKey||!state.jobs.some(clientViewEnabled))return;
+  if(workspaceSync&&!workspaceReady&&['syncing','conflict','waiting'].includes(workspaceSync.getStatus().state))return;
+  if(!adminUnlocked||!workspaceSync?.can('jobs')||!state.jobs.some(clientViewEnabled))return;
   if(portalSyncBusy){portalSyncPending=true;return}clearTimeout(portalSyncTimer);
   portalSyncTimer=setTimeout(async()=>{if(!adminUnlocked)return;portalSyncBusy=true;
     try{for(const j of state.jobs.filter(clientViewEnabled)){
@@ -464,7 +479,7 @@ async function shareClientView(j){
   try{const link=await verifiedClientLink(j);save();openWhatsAppShare({title:'Share client progress link',number:j.contact||'',trackingUrl:link,message:'Hello '+(j.customer||'')+', your private '+(j.model||'device')+' service progress page is ready. Open this link to follow updates: '+link});render()}catch(error){clientConnectionError(error)}
 }
 async function shareOrEnableClientTracking(j){
-  if(!portalAdminKey){clientLinkOptions(j);return}
+  if(!workspaceSync?.can('jobs')){toast('Administrator permission to manage jobs is required.');return}
   const wasEnabled=clientViewEnabled(j);
   if(!wasEnabled&&enabledClientViewCount()>=clientViewLimit){toast('All 10 client views are in use. Turn off another view first.');return}
   try{
@@ -478,7 +493,7 @@ async function shareOrEnableClientTracking(j){
 async function toggleClientView(j){
   const previous=j.clientViewEnabled,next=!clientViewEnabled(j);
   if(next&&enabledClientViewCount()>=clientViewLimit){toast('Client view limit reached: turn off another client view before enabling this one.');return}
-  if(!portalAdminKey&&(next||j.clientPortalToken)){clientLinkOptions(j);return}
+  if(!workspaceSync?.can('jobs')&&(next||j.clientPortalToken)){toast('Administrator permission to manage jobs is required.');return}
   if(next){try{await verifiedClientLink(j)}catch(error){clientConnectionError(error);return}}
   else if(j.clientPortalToken&&!await syncClientPortal(j,false))return;
   j.clientViewEnabled=next;if(!save()){j.clientViewEnabled=previous;toast('Could not update client view access.');return}
@@ -507,7 +522,7 @@ function updateServiceProgress(j){
     if(j.status!==status.value){j.status=status.value;j.statusHistory=[...(j.statusHistory||[]),{status:j.status,date:today(),at}]}
     if(message.value.trim())j.clientUpdates=[...(j.clientUpdates||[]),{message:message.value.trim(),date:today(),at}];
     if(!save()){j.status=previous.status;j.statusHistory=previous.history;j.clientUpdates=previous.updates;submit.disabled=false;error.textContent='Could not save the progress update.';return}
-    const synced=!clientViewEnabled(j)||Boolean(portalAdminKey&&await syncClientPortal(j,true,true));
+    const synced=!clientViewEnabled(j)||Boolean(workspaceSync?.can('jobs')&&await syncClientPortal(j,true,true));
     closeModal();render();toast(synced?'Service progress saved':'Saved on this browser. Live client sync needs attention.');
   };
   openModal('Update service progress',form);
@@ -518,7 +533,7 @@ async function acceptService(j){
   const previous={status:j.status,history:j.statusHistory},at=new Date().toISOString();
   j.status='In repair';j.statusHistory=[...(j.statusHistory||[]),{status:'In repair',date:today(),at}];
   if(!save()){j.status=previous.status;j.statusHistory=previous.history;return}
-  const synced=!clientViewEnabled(j)||Boolean(portalAdminKey&&await syncClientPortal(j,true,true));
+  const synced=!clientViewEnabled(j)||Boolean(workspaceSync?.can('jobs')&&await syncClientPortal(j,true,true));
   if($('modal').open)closeModal();render();toast(synced?'Service accepted and marked in repair':'Accepted locally. Live client sync needs attention.');
 }
 function whatsappDigits(value){
@@ -1082,8 +1097,8 @@ async function importPromoImageLink(value){
     while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw Error('Image too large')}parts.push(value)}
     blob=new Blob(parts,{type});
   }catch{
-    if(!portalAdminKey)throw Error('Google or this site requires the import service. Save the staff cloud sync key in Settings, or upload the image.');
-    const result=await promotionRequest({action:'import-image',adminKey:portalAdminKey,url});
+    if(!workspaceSync?.can('promotions'))throw Error('Administrator permission to manage promotions is required, or upload the image.');
+    const result=await promotionRequest({action:'import-image',url});
     if(!result.image)throw Error('The image could not be imported. Upload it instead.');
     const match=/^data:(image\/(?:jpeg|png|webp|avif|gif));base64,([A-Za-z0-9+/]+=*)$/.exec(result.image);
     if(!match)throw Error('The import service returned an unsupported image.');
@@ -1215,6 +1230,10 @@ function promoShare(p){
   }).catch(e=>{if(generation!==shareGeneration||e.name==='AbortError')return;native.remove();status.textContent=e.message||'Video export failed. You can still share the client link.'});
 }
 async function promotionRequest(body){
+  if(['save','import-image'].includes(body.action)){
+    if(!workspaceSync?.can('promotions'))throw Error('Administrator permission to manage promotions is required.');
+    return workspaceSync.staffAction('promotion-action',{body});
+  }
   const endpoint=portalConfig.endpoint?.replace(/client-portal$/,'service-promotions');if(!endpoint)throw Error('Promotion cloud settings are missing.');
   const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',apikey:portalConfig.publishableKey},body:JSON.stringify(body)});
   const result=await response.json().catch(()=>({}));if(!response.ok)throw Error(result.error||'Could not connect to promotions.');return result;
@@ -1225,12 +1244,12 @@ async function allPublishedPromos(){
   return rows;
 }
 async function publishPromotion(p,published){
-  if(!portalAdminKey)throw Error('Save the staff sync key in Settings first.');
+  if(!workspaceSync?.can('promotions'))throw Error('Administrator permission to manage promotions is required.');
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(p.id))throw Error('Save a new promotion in the online desk before publishing.');
   const whatsapp=whatsappDigits(p.whatsapp||state.settings.businessWhatsApp||'');
   if(published&&(!p.service||!whatsapp))throw Error('Choose a service and enter the business WhatsApp number with country code.');
   const content={title:p.title,service:p.service||p.title,description:p.description,device:p.device,cta:p.cta,business:state.settings.business,whatsapp,image:p.imageData||p.imageUrl||'',imageCredit:p.imageCredit,supportedModels:p.supportedModels||[],appearance:p.appearance||PromoDesign.defaults};
-  await promotionRequest({action:'save',id:p.id,adminKey:portalAdminKey,published,content});
+  await promotionRequest({action:'save',id:p.id,published,content});
 }
 let publishedPromos=[],promosLoaded=false,promosLoading=false;
 async function loadPublishedPromos(){
@@ -1379,7 +1398,7 @@ async function verifyAdminPassword(password){
   const auth=state.settings.adminAuth;if(!auth?.hash||!auth.salt)return false;
   try{return await adminPasswordDigest(password,auth.salt,auth.iterations||adminIterations)===auth.hash}catch{return false}
 }
-async function unlockAdmin(password){if(!await verifyAdminPassword(password))return false;adminUnlocked=true;render();queuePortalSync();return true}
+async function unlockAdmin(password){if(!await verifyAdminPassword(password))return false;adminUnlocked=true;render();workspaceSync?.schedule();queuePortalSync();return true}
 async function saveAdminPassword(password,currentPassword=''){
   if(state.settings.adminAuth?.hash&&!await verifyAdminPassword(currentPassword))return false;
   const previous=state.settings.adminAuth;
@@ -1403,6 +1422,116 @@ function adminAccessPanel(){
   const enabled=Boolean(state.settings.adminAuth?.hash);
   return panel('Administrator access',el('div',{},el('p',{class:'lead'},enabled?'Administrator password is enabled for this browser.':'Create a password to lock the staff workspace when it is reopened.'),el('p',{class:'muted'},'The password is stored as a salted hash. It locks the staff interface; local browser data and exported backups are not encrypted.'),el('div',{class:'form-actions'},btn(enabled?'Change administrator password':'Create administrator password',adminPasswordForm,'ghost'),enabled?btn('Lock staff workspace',lockAdmin,'subtle'):null)));
 }
+function workspaceConflictReview(){
+  const conflicts=workspaceSync?.getConflicts()||[];
+  if(!conflicts.length){toast('No sync conflicts to review.');return}
+  const summary=value=>{
+    if(value===undefined)return 'Deleted';
+    if(typeof value!=='object')return String(value);
+    return [value.model||value.name||value.title||value.number||'Record',value.customer,value.status,value.date].filter(Boolean).join(' · ');
+  };
+  const choices=conflicts.map(c=>({conflict:c,select:el('select',{required:true,'aria-label':c.label},
+    el('option',{value:''},'Choose a version'),el('option',{value:'local'},'Keep this device'),el('option',{value:'cloud'},'Keep cloud version'))}));
+  const error=el('p',{class:'muted',role:'alert'}),submit=el('button',{type:'submit'},'Apply choices and sync');
+  const form=el('form',{},el('p',{class:'notice'},'These records changed on more than one device. Choose the version to keep for each record. Export a backup first if you need both versions.'),
+    choices.map(({conflict:c,select})=>el('div',{class:'field'},el('strong',{},c.label),el('small',{},'This device · '+summary(c.local)),el('small',{},'Cloud · '+summary(c.cloud)),select)),
+    error,el('div',{class:'form-actions'},btn('Cancel',closeModal,'ghost'),submit));
+  form.onsubmit=async e=>{
+    e.preventDefault();const answers={};
+    for(const {conflict:c,select} of choices){if(!select.value){error.textContent='Choose a version for every record.';return}answers[c.key]={choice:select.value,fingerprint:c.fingerprint}}
+    closeModal();await workspaceSync.sync(answers);
+    const status=workspaceSync.getStatus();toast(status.state==='live'?'Workspace synced':status.label);
+    if(status.state==='conflict')workspaceConflictReview();
+  };
+  openModal('Review workspace conflicts',form);
+}
+function workspaceSyncPanel(){
+  const status=workspaceSync?.getStatus()||{state:'setup',label:'Cloud sync setup needed'};
+  return panel('Shared workspace sync',el('div',{},
+    el('p',{class:'lead','data-workspace-status':'',title:status.detail||''},status.label),
+    el('p',{class:'muted'},'Approved devices sync jobs, invoices, collection records, promotions and business details while the desk is open. Appearance stays local.'),
+    el('div',{class:'form-actions'},btn('Sign out',staffSignOut,'ghost')),
+    el('div',{class:'form-actions'},btn('Sync now',()=>workspaceSync?.sync(),'subtle'),btn('Review conflicts',workspaceConflictReview,'ghost'))));
+}
+const staffPermissions=[['jobs','Jobs and client tracking'],['invoices','Invoices'],['promotions','Promotions'],['business','Business settings'],['inventory','Inventory'],['backup','Backup and restore']];
+function permissionFields(initial=[]){
+  const checks=staffPermissions.map(([key,label])=>({key,box:el('input',{type:'checkbox',checked:initial.includes(key)}),label}));
+  return {node:el('div',{class:'permission-list'},checks.map(({box,label})=>el('label',{},box,' '+label))),values:()=>checks.filter(x=>x.box.checked).map(x=>x.key)};
+}
+async function staffSignOut(){
+  if(workspaceSync.getAccess().state==='approved'){
+    try{await workspaceSync.clearSyncedCache()}
+    catch(error){if(!confirm(error.message+' Sign out anyway and keep the local copy on this browser?'))return}
+  }
+  try{await workspaceSync.signOut()}catch{}
+  workspaceReady=false;if($('modal').open)closeModal();render();
+}
+function staffPasswordForm(){
+  const password=el('input',{type:'password',autocomplete:'new-password',minLength:12,required:true});
+  const confirmPassword=el('input',{type:'password',autocomplete:'new-password',minLength:12,required:true});
+  const error=el('p',{class:'muted',role:'alert'}),form=el('form',{},
+    el('div',{class:'field'},el('label',{},'New password',password)),el('div',{class:'field'},el('label',{},'Confirm password',confirmPassword)),
+    el('p',{class:'muted'},'Use at least 12 characters.'),error,el('div',{class:'form-actions'},el('button',{type:'submit'},'Save password')));
+  form.onsubmit=async e=>{e.preventDefault();if(password.value!==confirmPassword.value){error.textContent='Passwords do not match.';return}
+    try{await workspaceSync.setPassword(password.value);closeModal();toast('Password updated')}catch(err){error.textContent=err.message}};
+  openModal('Set your sign-in password',form);
+}
+function resetStaffPasswordForm(member){
+  const password=el('input',{type:'password',autocomplete:'new-password',minLength:12,maxLength:128,required:true});
+  const again=el('input',{type:'password',autocomplete:'new-password',minLength:12,maxLength:128,required:true});
+  const error=el('p',{class:'muted',role:'status'}),form=el('form',{},
+    el('p',{class:'notice'},'Reset '+member.username+'’s password and revoke their device approvals.'),
+    el('div',{class:'field'},el('label',{},'New password',password)),el('div',{class:'field'},el('label',{},'Confirm password',again)),error,
+    el('div',{class:'form-actions'},el('button',{type:'submit'},'Reset password')));
+  form.onsubmit=async e=>{e.preventDefault();if(password.value!==again.value){error.textContent='Passwords do not match.';return}
+    try{await workspaceSync.staffAction('reset-staff-password',{userId:member.user_id,password:password.value});password.value=again.value='';toast('Password reset and devices revoked');staffAccessManager()}
+    catch(err){error.textContent=err.message}};
+  openModal('Reset staff password',form);
+}
+async function staffAccessManager(){
+  if(workspaceSync.getAccess().role!=='owner')return;
+  const body=el('div',{class:'job-action-menu'},el('p',{class:'muted'},'Loading staff access…'));
+  openModal('Staff and device access',body);
+  try{
+    const data=await workspaceSync.staffAction('list-access');
+    const names=new Map(data.members.map(m=>[m.user_id,m.username]));
+    const username=el('input',{required:true,pattern:'[A-Za-z0-9][A-Za-z0-9._-]{2,39}',autocomplete:'off',placeholder:'e.g. secretary'});
+    const password=el('input',{type:'password',required:true,minLength:12,maxLength:128,autocomplete:'new-password'});
+    const createError=el('p',{class:'muted',role:'status'}),create=el('form',{},
+      el('h3',{},'Create staff login'),el('div',{class:'field'},el('label',{},'Username',username)),
+      el('div',{class:'field'},el('label',{},'Initial password',password)),createError,
+      el('div',{class:'form-actions'},el('button',{type:'submit'},'Create login')));
+    create.onsubmit=async e=>{e.preventDefault();try{await workspaceSync.staffAction('create-staff',{username:username.value,password:password.value});password.value='';toast('Staff login created');staffAccessManager()}catch(err){createError.textContent=err.message}};
+    const code=el('input',{required:true,inputMode:'numeric',pattern:'[0-9]{8}',maxLength:8,placeholder:'8-digit device code'});
+    const grants=permissionFields(),approveError=el('p',{class:'muted',role:'status'});
+    const approve=el('form',{},el('h3',{},'Approve a device'),el('div',{class:'field'},el('label',{},'Code shown on the device',code)),
+      el('p',{class:'muted'},'Select the actions this device may perform.'),grants.node,approveError,
+      el('div',{class:'form-actions'},el('button',{type:'submit'},'Confirm device')));
+    approve.onsubmit=async e=>{e.preventDefault();try{await workspaceSync.staffAction('approve-device',{code:code.value,permissions:grants.values()});toast('Device approved');staffAccessManager()}catch(err){approveError.textContent=err.message}};
+    const devices=data.devices.map(d=>{
+      const row=el('section',{class:'panel'},el('strong',{},d.name+' · '+(names.get(d.user_id)||'Staff')),
+        el('p',{class:'muted'},d.status+(d.status==='pending'?' · Code '+d.approval_code:'')+' · Last seen '+new Date(d.last_seen_at).toLocaleString()));
+      if(d.status==='pending')row.append(btn('Review code',()=>{code.value=d.approval_code;code.focus()},'ghost'));
+      if(d.status==='approved'&&d.id!==workspaceSync.getAccess().deviceId){
+        const checks=permissionFields(d.permissions||[]),err=el('p',{class:'muted',role:'status'});
+        row.append(checks.node,el('div',{class:'form-actions'},
+          btn('Save permissions',async()=>{try{await workspaceSync.staffAction('update-device',{deviceId:d.id,permissions:checks.values()});toast('Permissions saved')}catch(e){err.textContent=e.message}},'subtle'),
+          btn('Revoke device',async()=>{if(!confirm('Revoke this device’s access?'))return;try{await workspaceSync.staffAction('revoke-device',{deviceId:d.id});staffAccessManager()}catch(e){err.textContent=e.message}},'danger')),err);
+      }
+      return row;
+    });
+    const accounts=data.members.filter(m=>m.role==='staff').map(m=>el('div',{class:'form-actions'},
+      el('strong',{},m.username),btn('Reset password',()=>resetStaffPasswordForm(m),'ghost')));
+    body.replaceChildren(create,approve,el('h3',{},'Staff accounts'),...accounts,el('h3',{},'Registered devices'),...devices);
+  }catch(error){body.replaceChildren(el('p',{class:'notice'},error.message))}
+}
+function staffSettingsPanel(){
+  const owner=workspaceSync?.getAccess().role==='owner';
+  return panel('Staff access',el('div',{},el('p',{class:'lead'},owner?'Main administrator':'Approved staff device'),
+    el('p',{class:'muted'},owner?'Create staff logins, approve device codes and assign permissions.':'Your available actions are controlled by the main administrator.'),
+    el('div',{class:'form-actions'},owner?btn('Manage staff and devices',staffAccessManager,'subtle'):null,
+      btn('Set my sign-in password',staffPasswordForm,'ghost'))));
+}
 function clientPortalSettingsPanel(){
   const key=el('input',{type:'password',autocomplete:'new-password',value:portalAdminKey,placeholder:'Paste the same staff key saved in Supabase'}),error=el('p',{class:'muted',role:'alert'});
   const form=el('form',{},el('div',{class:'field'},el('label',{},'Staff cloud sync key',key)),el('p',{class:'muted'},'This staff-only key must match PORTAL_ADMIN_KEY in Supabase Edge Function secrets. The publishable project key is already configured and is public by design. Keep the staff key private; it stays in this browser and is not included in workspace backups.'),error,el('div',{class:'form-actions'},el('button',{type:'submit'},portalAdminKey?'Update staff sync key':'Save staff sync key')));
@@ -1416,7 +1545,7 @@ function clientPortalSettingsPanel(){
       try{await portalRequest({action:'sync',token:newPortalToken(),adminKey:value,enabled:null,payload:{}})}
       catch(problem){if(problem.status===400&&problem.message==='Invalid portal data.')validated=true;else if(problem.status===401)throw Error('This staff key does not match the cloud. Use the existing key from the setup PC.');else throw problem}
       if(!validated)throw Error('The cloud could not confirm this key.');
-      localStorage.setItem(portalSecretKey,value);portalAdminKey=value;error.textContent='Key verified. Enabled client views will sync shortly.';queuePortalSync();render();toast('Staff cloud key verified and saved');
+      localStorage.setItem(portalSecretKey,value);portalAdminKey=value;error.textContent='Key verified. Enabled client views will sync shortly.';workspaceSync?.schedule();queuePortalSync();render();toast('Staff cloud key verified and saved');
     }catch(problem){error.textContent=problem.message||'Could not verify or save the key.'}finally{submit.disabled=false}
   };
   return panel('Client progress links',el('div',{},el('p',{class:'lead'},'Private live links let clients view one device’s status, timer, messages and outcome from their own phone.'),el('p',{class:'muted'},'Paste the existing staff cloud sync key from your setup PC. Use the local Copy Device Desk Staff Key shortcut on that PC if needed. The desk checks the key before saving. The app allows up to 10 active client views; turning one off frees a place.'),form));
@@ -1429,25 +1558,94 @@ function settingsView(){
     el('p',{class:'muted'},'Completed receipts include a client rating link when this WhatsApp number is set. Ratings return by WhatsApp; staff can then record the percentage on the receipt.'),el('div',{class:'form-actions'},el('button',{type:'submit'},'Save settings')));
   settingsForm.onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(settingsForm));if(d.businessWhatsApp&&!whatsappDigits(d.businessWhatsApp)){toast('Enter a valid business WhatsApp number with country code');return}state.settings={...state.settings,business:d.business,businessWhatsApp:d.businessWhatsApp||'',currency:d.currency,theme:d.theme};applyTheme();if(save())toast('Settings saved');render()};
   const pickupSettings=el('div',{},el('p',{class:'lead'},'Set an expected pickup time on a completed service receipt. Device Desk reminds you one hour before, then flags it as uncollected and prepares a WhatsApp follow-up.'),el('p',{class:'muted'},'Browser notifications work while Device Desk is open. If a reminder is missed or notifications are off, the desk shows it when opened again. WhatsApp follow-ups open with a message ready; they are not sent automatically.'),el('p',{class:'muted'},'Uncollected completed phones: '+pickupReminderEntries().length),btn(state.settings.pickupNotifications&&'Notification'in window&&Notification.permission==='granted'?'Browser notifications enabled':'Enable browser notifications',enablePickupNotifications,state.settings.pickupNotifications?'subtle':'ghost'));
-  return el('div',{class:'settings-grid'},heading('Settings','Manage your workspace and backups.'),
-    panel('Business details',settingsForm),clientPortalSettingsPanel(),adminAccessPanel(),panel('Pickup reminders',pickupSettings),panel('Backup and restore',el('div',{},el('p',{class:'lead'},'Backups contain customer and business records. Keep them in a private location. Restoring replaces this browser’s workspace.'),
-      el('div',{class:'form-actions'},btn('Export backup',downloadBackup,'ghost'),btn('Restore backup',()=>$('restoreInput').click())))));
+  const appearance=el('select',{},el('option',{value:'dark'},'Classic dark'),el('option',{value:'light'},'Light'));appearance.value=state.settings.theme||'dark';
+  const appearanceForm=el('form',{},el('label',{},'Appearance',appearance),el('div',{class:'form-actions'},el('button',{type:'submit'},'Save appearance')));
+  appearanceForm.onsubmit=e=>{e.preventDefault();state.settings.theme=appearance.value;applyTheme();if(save())toast('Appearance saved')};
+  return el('div',{class:'settings-grid'},heading('Settings','Manage your workspace and access.'),
+    workspaceSyncPanel(),staffSettingsPanel(),workspaceSync?.can('business')?panel('Business details',settingsForm):panel('Appearance',appearanceForm),
+    panel('Pickup reminders',pickupSettings),workspaceSync?.can('backup')?panel('Backup and restore',el('div',{},el('p',{class:'lead'},'Backups contain customer and business records. Keep them in a private location. Restoring replaces this browser’s workspace.'),
+      el('div',{class:'form-actions'},btn('Export backup',downloadBackup,'ghost'),btn('Restore backup',()=>$('restoreInput').click())))):null);
 }
 $('restoreInput').onchange=async e=>{
   const file=e.target.files[0];e.target.value='';if(!file)return;
   try{
     const imported=JSON.parse(await file.text());if(!validState(imported))throw Error('Invalid backup');
     if(!confirm('Replace this browser’s current workspace with the selected backup?'))return;
-    state={...imported,settings:{...imported.settings,theme:imported.settings.theme||'dark'},promos:imported.promos||[]};adminUnlocked=!state.settings.adminAuth?.hash;applyTheme();const saved=save();render();if(saved)toast('Backup restored');
+    if(!workspaceSync?.can('backup'))throw Error('Permission required');
+    state={...imported,settings:{...imported.settings,theme:imported.settings.theme||'dark'},promos:imported.promos||[]};applyTheme();const saved=save();render();if(saved)toast('Backup restored');
   }catch{toast('Could not restore this file. Select a Device Desk JSON backup.')}
 };
+function staffAccessView(){
+  const access=workspaceSync?.getAccess()||{state:'checking'};
+  const card=el('section',{class:'panel staff-access-card'},el('div',{class:'eyebrow'},'Device Desk staff access'));
+  const message=el('p',{class:'muted',role:'status'});
+  const deviceName=()=>el('input',{required:true,maxLength:80,value:(navigator.platform||'Staff device').slice(0,80),placeholder:'Name this device'});
+  const run=async (button,action)=>{button.disabled=true;message.textContent='Working…';try{await action();if(message.textContent==='Working…')message.textContent='Done.'}catch(error){message.textContent=error.message||'Request failed.'}finally{button.disabled=false}};
+  if(access.state==='checking'){card.append(el('h1',{},'Checking staff access…'));return card}
+  if(access.state==='signed-out'){
+    const user=el('input',{required:true,autocomplete:'username',placeholder:'Username or administrator email'});
+    const password=el('input',{type:'password',required:true,autocomplete:'current-password'});
+    const login=el('form',{},el('h1',{},'Staff sign in'),el('div',{class:'field'},el('label',{},'Username or administrator email',user)),
+      el('div',{class:'field'},el('label',{},'Password',password)),el('button',{type:'submit'},'Sign in'));
+    login.onsubmit=e=>{e.preventDefault();run(login.querySelector('button'),async()=>{await workspaceSync.signInPassword(user.value,password.value);password.value='';workspaceSync.schedule()})};
+    const email=el('input',{type:'email',required:true,autocomplete:'email',placeholder:'Administrator email'});
+    const link=el('form',{},el('div',{class:'field'},el('label',{},'Administrator email',email)),el('button',{type:'submit'},'Email sign-in link'));
+    link.onsubmit=e=>{e.preventDefault();run(link.querySelector('button'),async()=>{await workspaceSync.signIn(email.value.trim());message.textContent='Open the link sent to your email on this device.'})};
+    const pastedLink=el('input',{type:'password',required:true,autocomplete:'off',placeholder:'Paste the sign-in link from your email'});
+    const verify=el('form',{},el('div',{class:'field'},el('label',{},'Sign-in link',pastedLink)),el('button',{type:'submit'},'Verify link'));
+    verify.onsubmit=e=>{e.preventDefault();run(verify.querySelector('button'),async()=>{await workspaceSync.verifyEmailLink(pastedLink.value);pastedLink.value='';workspaceSync.schedule()})};
+    card.append(el('p',{class:'muted'},'Sign in with the login created by the main administrator.'),login,
+      el('details',{},el('summary',{},'Main administrator email sign-in'),link,verify),message);
+    return card;
+  }
+  if(access.state==='access-error'){
+    card.append(el('h1',{},'Could not verify access'),el('p',{class:'notice'},access.detail||'Check the internet connection.'),
+      btn('Try again',()=>workspaceSync.checkAccess(),'subtle'),btn('Sign out',staffSignOut,'ghost'));return card;
+  }
+  if(access.state==='unregistered'&&!access.ownerExists){
+    const name=deviceName(),key=el('input',{type:'password',autocomplete:'off',placeholder:portalAdminKey?'Existing key saved on this browser':'Existing staff cloud key'});
+    const form=el('form',{},el('h1',{},'Set up the main administrator'),
+      el('p',{class:'notice'},'Claim this account as the main administrator. Use the existing staff cloud key from your setup PC.'),
+      el('div',{class:'field'},el('label',{},'Device name',name)),el('div',{class:'field'},el('label',{},'Staff cloud key',key)),message,el('button',{type:'submit'},'Claim administrator access'));
+    form.onsubmit=e=>{e.preventDefault();run(form.querySelector('button'),()=>workspaceSync.claimOwner(key.value.trim()||portalAdminKey,name.value))};
+    card.append(form,btn('Sign out',staffSignOut,'ghost'));return card;
+  }
+  if(access.state==='unregistered'){
+    card.append(el('h1',{},'Staff login not registered'),el('p',{class:'notice'},'Ask the main administrator to create your username and password.'),btn('Sign out',staffSignOut,'ghost'));return card;
+  }
+  if(access.state==='pending'&&access.expiresAt&&Date.parse(access.expiresAt)>Date.now()){
+    card.append(el('h1',{},'Waiting for administrator approval'),el('p',{class:'muted'},'Give this one-time code to the main administrator. The desk checks for approval automatically.'),
+      el('strong',{class:'device-approval-code'},access.code),btn('Check approval',()=>workspaceSync.checkAccess().then(()=>workspaceSync.schedule()),'subtle'),
+      btn('Sign out',staffSignOut,'ghost'));return card;
+  }
+  const name=deviceName(),request=el('form',{},el('div',{class:'field'},el('label',{},'Device name',name)),el('button',{type:'submit'},'Request approval'));
+  request.onsubmit=e=>{e.preventDefault();run(request.querySelector('button'),()=>workspaceSync.requestDevice(name.value))};
+  card.append(el('h1',{},access.state==='revoked'?'Device access revoked':'Approve this device'),
+    el('p',{class:'muted'},'Request a one-time code for the main administrator to approve.'),request,message);
+  if(access.role==='owner'){
+    const key=el('input',{type:'password',autocomplete:'off',placeholder:portalAdminKey?'Existing key saved on this browser':'Staff cloud key'});
+    const recovery=el('form',{},el('div',{class:'field'},el('label',{},'Administrator recovery key',key)),el('button',{type:'submit'},'Recover administrator device'));
+    recovery.onsubmit=e=>{e.preventDefault();run(recovery.querySelector('button'),()=>workspaceSync.recoverOwner(key.value.trim()||portalAdminKey,name.value))};
+    card.append(el('details',{},el('summary',{},'Recover main administrator access'),recovery));
+  }
+  card.append(btn('Sign out',staffSignOut,'ghost'));return card;
+}
 function render(){
   updateDeskBack();
+  if(!workspaceSync){
+    document.body.classList.add('admin-locked');$('nav').replaceChildren();
+    $('main').replaceChildren(el('section',{class:'panel staff-access-card'},el('h1',{},'Staff access unavailable'),
+      el('p',{},'Reload Device Desk to try again.'),btn('Reload',()=>location.reload(),'subtle')));return;
+  }
+  if(workspaceSync&&workspaceSync.getAccess().state!=='approved'){
+    document.body.classList.add('admin-locked');$('nav').replaceChildren();$('crumb').textContent='Workspace / Staff access';
+    $('main').replaceChildren(staffAccessView());return;
+  }
   timerPainters=[];applyTheme();if(!adminUnlocked){document.body.classList.add('admin-locked');$('nav').replaceChildren();$('crumb').textContent='Workspace / Locked';$('main').replaceChildren(adminUnlockView());return}document.body.classList.remove('admin-locked');nav();const views={'Dashboard':dashboard,'Phone catalog':catalogView,'Services':servicesView,'Repair jobs':jobsView,'Service calendar':serviceCalendarView,'Collection log':collectionLogView,'Promotion services':promosView,'Invoices':invoicesView,'Update resources':resourcesView,'Settings':settingsView};
   const view=views[current]();$('main').replaceChildren(view);
   if(!storageOK)$('main').prepend(el('div',{class:'notice'},'Browser storage could not be read or saved. Export a backup before closing.'));
 }
-window.addEventListener?.('storage',event=>{if(event.key!==storageKey)return;try{const parsed=event.newValue?JSON.parse(event.newValue):fresh();if(!validState(parsed))return;const oldHash=state.settings.adminAuth?.hash,newHash=parsed.settings.adminAuth?.hash;if(newHash&&newHash!==oldHash)adminUnlocked=false;else if(!newHash)adminUnlocked=true;state={...parsed,settings:{...parsed.settings,theme:parsed.settings.theme||'dark'},promos:parsed.promos||[]};applyTheme();render();checkPickupReminders()}catch{}});
+window.addEventListener?.('storage',event=>{if(event.key!==storageKey)return;try{const parsed=event.newValue?JSON.parse(event.newValue):fresh();if(!validState(parsed))return;state={...parsed,settings:{...parsed.settings,theme:parsed.settings.theme||'dark'},promos:parsed.promos||[]};applyTheme();render();checkPickupReminders()}catch{}});
 function quickFind(){navigate('Phone catalog');$('main').firstElementChild?.focusSearch?.()}
 $('quickFind').onclick=quickFind;
 const deskCompactMenu=window.matchMedia('(max-width: 900px)');
@@ -1474,7 +1672,42 @@ $('deskBack').onclick=goDeskBack;
 deskCompactMenu.addEventListener('change',restoreDeskMenu);
 $('menuToggle').onclick=()=>setDeskMenu(!document.body.classList.contains('desk-menu-expanded'),true);
 document.addEventListener('keydown',e=>{if(e.key==='/'&&!$('modal').open&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)){e.preventDefault();quickFind()}});
+if(window.DeviceDeskWorkspace){
+  workspaceSync=window.DeviceDeskWorkspace.create({
+    config:portalConfig, allowed:()=>adminUnlocked,
+    defaults:fresh().settings, getState:()=>state,
+    onAccess:access=>{
+      workspaceReady=false;
+      if(access.state!=='approved'&&$('modal').open)closeModal();
+      render();
+    },
+    clearCache:()=>{
+      const cleared={...state,jobs:[],parts:[],invoices:[],promos:[]};
+      localStorage.setItem(storageKey,JSON.stringify(cleared));state=cleared;
+    },
+    editing:()=>Boolean(document.querySelector('dialog[open]')||document.activeElement?.matches('input,textarea,select,[contenteditable="true"]')),
+    apply:incoming=>{
+      const counts=new Map(state.jobs.map(j=>[j.id,j.clientViewViews]));
+      const next={...state,...incoming,settings:{...state.settings,...incoming.settings}};
+      next.jobs=next.jobs.map(j=>({...j,clientViewViews:Number(counts.get(j.id))||0}));
+      if(!validState(next))throw Error('The cloud workspace failed local validation. Your local data was kept.');
+      try{localStorage.setItem(storageKey,JSON.stringify(next))}catch{throw Error('Browser storage is full. Export a backup and free space before syncing.')}
+      state=next;applyTheme();render();queuePortalSync();
+    },
+    onStatus:status=>{
+      const wasReady=workspaceReady;
+      if(status.state==='live')workspaceReady=true;
+      else if(['setup','error','conflict'].includes(status.state))workspaceReady=false;
+      for(const node of document.querySelectorAll('[data-workspace-status]')){
+        node.textContent=status.label;node.dataset.state=status.state;node.title=status.detail||status.label;
+      }
+      if(!wasReady&&workspaceReady)queuePortalSync();
+    }
+  });
+}
+$('workspaceStatus').onclick=()=>navigate('Settings');
 render();
+workspaceSync?.start();
 queuePortalSync();
 refreshFirmwareFeed();
 setInterval(refreshFirmwareFeed,15*60*1000);
