@@ -28,6 +28,10 @@ Deno.serve(async req=>{
   const appearance=c.appearance&&typeof c.appearance==='object'?c.appearance as Record<string,unknown>:{};
   const color=(v:unknown,f:string)=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)?v:f;
   const image=str(c.image,1500000);const content={title:str(c.title,100),service:str(c.service,100),description:str(c.description,1200),device:str(c.device,100),cta:str(c.cta,60),business:str(c.business,100),whatsapp:(str(c.whatsapp,20).replace(/\D/g,'')).slice(0,15),image:/^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+=*$/.test(image)||/^https:\/\/(upload\.wikimedia\.org|commons\.wikimedia\.org)\//i.test(image)?image:'',imageCredit:str(c.imageCredit,300),supportedModels:Array.isArray(c.supportedModels)?c.supportedModels.slice(0,300).map(v=>str(v,100)).filter(Boolean):[],appearance:{primary:color(appearance.primary,'#17633f'),accent:color(appearance.accent,'#42d98a'),font:str(appearance.font,30),layout:str(appearance.layout,30),effect:str(appearance.effect,30),position:str(appearance.position,30)}};
+  Object.assign(content.appearance,{
+    motion:['float','tilt','orbit','pulse'].includes(str(appearance.motion,30))?str(appearance.motion,30):'tilt',
+    speed:['calm','normal','playful'].includes(str(appearance.speed,30))?str(appearance.speed,30):'normal'
+  });
   if(!content.title||!content.service||JSON.stringify(content).length>2000000)return json({error:'Add a service and a valid headline.'},400);
   const {error}=await db.from('service_promotions').upsert({id,content,published:x.published,updated_at:new Date().toISOString()});
   return error?json({error:'Could not publish the promotion.'},503):json({ok:true});

@@ -23,3 +23,30 @@
 .promotion-card-actions a{transition:filter .15s,transform .15s}.promotion-card-actions a:hover{filter:brightness(1.12)}.promotion-card-actions a:active{transform:scale(.98)}
 @media(prefers-reduced-motion:reduce){.promotion-card *,.promotion-card:before{animation:none!important;transition:none!important}}
 .public-promotions .promo-order{display:grid;gap:10px;margin:18px 0;padding:16px;background:#edf5ef;border-radius:14px}.promo-order label{display:grid;gap:6px;font-weight:650}.public-promotions .promo-order-button{display:block;text-align:center;padding:12px 16px;border-radius:999px;background:#17633f;color:#fff;text-decoration:none;font-weight:750}.promo-order small{color:#395648}
+
+/* Product motion and coordinated line art */
+.promotion-decoration{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:-1;opacity:.75}
+.promotion-decoration svg{width:100%;height:100%;overflow:visible;fill:none;stroke:var(--promo-accent);stroke-width:1;opacity:.42}
+.promotion-decoration path{stroke-dasharray:70 18 4 18;animation:promo-trace 9s linear infinite;vector-effect:non-scaling-stroke}
+.promotion-decoration .promo-line-two{opacity:.65;animation-delay:-3s;animation-direction:reverse}
+.promotion-decoration .promo-line-three{opacity:.4;animation-delay:-6s}
+.promotion-stage{width:100%;display:grid;place-items:center;perspective:850px;transform-style:preserve-3d}
+.promotion-stage img,.promotion-stage .promotion-phone{animation:none;backface-visibility:hidden;transform-origin:center;will-change:transform}
+.promotion-stage img{filter:drop-shadow(0 12px 13px #0004)}
+.promotion-card{--motion-time:5s;--line-time:9s}
+.promotion-card[data-speed=calm]{--motion-time:8s;--line-time:14s}
+.promotion-card[data-speed=playful]{--motion-time:3.5s;--line-time:6s}
+.promotion-card .promotion-decoration path{animation-duration:var(--line-time)}
+.promotion-card[data-motion=float] .promotion-stage>*{animation:promo-float-smooth var(--motion-time) ease-in-out infinite}
+.promotion-card[data-motion=tilt] .promotion-stage>*{animation:promo-tilt var(--motion-time) ease-in-out infinite}
+.promotion-card[data-motion=orbit] .promotion-stage>*{animation:promo-orbit var(--motion-time) ease-in-out infinite}
+.promotion-card[data-motion=pulse] .promotion-stage>*{animation:promo-pulse var(--motion-time) ease-in-out infinite}
+.promotion-card[data-motion=orbit]{--motion-time:7s}
+.promotion-card[data-motion=orbit][data-speed=calm]{--motion-time:11s}
+.promotion-card[data-motion=orbit][data-speed=playful]{--motion-time:5s}
+@keyframes promo-trace{to{stroke-dashoffset:-220}}
+@keyframes promo-float-smooth{0%,100%{transform:translate3d(0,0,0) rotateZ(-2deg)}50%{transform:translate3d(0,-9px,0) rotateZ(2deg)}}
+@keyframes promo-tilt{0%,100%{transform:rotateY(-16deg) rotateZ(-3deg) translateY(0)}50%{transform:rotateY(16deg) rotateZ(3deg) translateY(-6px)}}
+@keyframes promo-orbit{0%,100%{transform:rotateY(-48deg) rotateZ(-5deg) translateY(0)}50%{transform:rotateY(48deg) rotateZ(5deg) translateY(-7px)}}
+@keyframes promo-pulse{0%,100%{transform:scale(1) rotateZ(-1deg)}50%{transform:scale(1.045) rotateZ(1deg)}}
+@media(prefers-reduced-motion:reduce){.promotion-card .promotion-stage>*,.promotion-card .promotion-decoration path{animation:none!important;will-change:auto}}

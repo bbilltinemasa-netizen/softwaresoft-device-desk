@@ -954,7 +954,7 @@ function promotionOptions(p,onChange){
   const service=el('input',{value:p.service||'',placeholder:'Choose or enter a service',list:'promotion-service-types'}),types=el('datalist',{id:'promotion-service-types'},serviceTypes.map(v=>el('option',{value:v})));
   const whatsapp=el('input',{type:'tel',value:p.whatsapp||state.settings.businessWhatsApp||'',placeholder:'+237…'});
   const controls={},fields=[];
-  for(const [key,label,options] of [['font','Font',PromoDesign.fonts],['layout','Layout',PromoDesign.layouts],['effect','Effect',PromoDesign.effects],['position','Text position',PromoDesign.positions]]){
+  for(const [key,label,options] of [['font','Font',PromoDesign.fonts],['layout','Layout',PromoDesign.layouts],['effect','Effect',PromoDesign.effects],['position','Text position',PromoDesign.positions],['motion','Product motion',PromoDesign.motions],['speed','Motion speed',PromoDesign.speeds]]){
     const select=el('select',{},options.map(v=>el('option',{value:v},v)));select.value=appearance[key];controls[key]=select;select.onchange=()=>{appearance[key]=select.value;onChange()};fields.push(el('div',{class:'field'},el('label',{},label,select)));
   }
   for(const [key,label] of [['primary','Base color'],['accent','Accent color']]){
@@ -996,7 +996,15 @@ function promoForm(existing){
     }catch{if(device.value.trim()===model){selected=promoIllustration(model);selectedModel=model;imageCredit='Original softwaresoft illustration · '+model;error.textContent='Photo search unavailable. An illustration was selected.';drawPreview()}}
     finally{imageBusy=false}
   }
-  const generate=()=>{if(!title.value.trim()&&options.value.service)title.value=options.value.service+' now available';const previous=JSON.stringify(options.value.appearance);let next;do{next=PromoDesign.generate()}while(JSON.stringify(next)===previous);options.setAppearance(next);drawPreview();if(device.value.trim()&&!selected)findExact();else toast('Fresh colors, font, layout and effect generated')};
+  const generateButton=btn('✦ Generate design',generate,'generate-button');
+  async function generate(){
+    if(imageBusy)return;if(!title.value.trim()&&options.value.service)title.value=options.value.service+' now available';
+    generateButton.disabled=true;generateButton.textContent='Matching colors and motion…';
+    try{if(device.value.trim()&&!selected)await findExact();const hue=await PromoDesign.imageHue(selected),previous=JSON.stringify(options.value.appearance);let next;
+      do{next=PromoDesign.generate(hue)}while(JSON.stringify(next)===previous);options.setAppearance(next);drawPreview();
+      toast(hue===null?'Fresh motion design generated':'Motion design matched to the image colors');
+    }finally{generateButton.disabled=false;generateButton.textContent='✦ Generate design'}
+  }
   const brandShortcuts=el('div',{class:'promo-brand-shortcuts'},...promoImageBrands.map(([label])=>btn(label,()=>loadSearch(label+' smartphone'),'ghost')));
   drawPreview();
   const editor=el('div',{class:'promo-editor'},el('div',{class:'fields'},
@@ -1006,7 +1014,7 @@ function promoForm(existing){
     el('div',{class:'field full'},el('label',{},'Button text',cta)),
     options.node,
     el('div',{class:'field full promo-image-control'},el('strong',{},'Device photos'),btn('Find exact model photo',findExact,'subtle'),btn('Browse model and brand photos',loadSearch,'ghost'),el('label',{},'Upload your own phone image',imageInput),brandShortcuts,resultBox)),error,
-    el('div',{class:'promo-preview-wrap'},el('div',{class:'promo-preview-heading'},el('h3',{},'Preview · WhatsApp Status'),btn('✦ Generate design',generate,'generate-button')),preview),
+    el('div',{class:'promo-preview-wrap'},el('div',{class:'promo-preview-heading'},el('h3',{},'Live motion preview'),generateButton),preview),
     el('div',{class:'form-actions'},btn('Cancel',()=>{promoEditing=null;promoEditorOpen=false;render()},'ghost'),btn(existing?'Save changes':'Save promo',async()=>{
       if(imageBusy){error.textContent='Wait for the image to finish loading.';return}
       if(!title.value.trim()){error.textContent='Enter a service headline.';return}
