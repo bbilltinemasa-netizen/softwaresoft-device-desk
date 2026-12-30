@@ -1,5 +1,11 @@
 # Staff workspace setup
 
+For a new workspace with no owner, choose **First-time administrator setup**
+on the sign-in screen. Enter the existing Device Desk setup key and choose a
+password of at least 12 characters. The setup key may already be saved in your
+trusted setup browser. After setup, sign in as `main-admin` with that password.
+This route does not require email delivery.
+
 The first verified email account that claims administrator access with the
 existing staff cloud key becomes the main administrator. Claim this account
 on your own trusted device before inviting staff. Keep the existing key private.

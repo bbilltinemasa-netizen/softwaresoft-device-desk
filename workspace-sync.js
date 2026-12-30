@@ -105,7 +105,11 @@
       try{
         const response = await fetch(url, { method: 'POST', cache: 'no-store', headers, signal:controller.signal, body: JSON.stringify(body) });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw Error(data.msg || data.error_description || data.message || 'Sign-in request failed.');
+        if (!response.ok) {
+          if(data.code==='email_address_not_authorized') throw Error('Email delivery is restricted. Use your administrator password or first-time setup.');
+          if(response.status===429) throw Error('Too many attempts. Please wait before trying again.');
+          throw Error(data.msg || data.error_description || data.message || data.error || 'Sign-in request failed.');
+        }
         return data;
       }catch(error){if(error.name==='AbortError')throw Error('Connection timed out. Try again.');throw error}
       finally{clearTimeout(timeout)}
@@ -127,12 +131,18 @@
       url.searchParams.set('redirect_to', 'https://bbilltinemasa-netizen.github.io/softwaresoft-device-desk/');
       await authRequest(url, { email, create_user: true });
     }
-    async function signInPassword(username, password) {
+    async function setupAdministrator(setupKey,password,deviceName) {
+      await authRequest(new URL('admin-setup',options.config.endpoint),{setupKey,password});
+      await signInPassword('main-admin',password,true);
+      try { await claimOwner(setupKey,deviceName); }
+      catch(error) { await checkAccess(); throw error; }
+    }
+    async function signInPassword(username, password, skipAccessCheck=false) {
       const email = username.includes('@') ? username.trim().toLowerCase() : username.trim().toLowerCase() + '@staff.device-desk.invalid';
       const data = await authRequest(authUrl('token?grant_type=password'), { email, password });
       saveSession({ access_token: data.access_token, refresh_token: data.refresh_token, expires_at: data.expires_at || Math.floor(Date.now()/1000) + data.expires_in });
       bindDevice(data.access_token);
-      await checkAccess();
+      if(!skipAccessCheck) await checkAccess();
     }
     async function verifyEmailLink(value) {
       let link; try { link = new URL(value.trim()); } catch { throw Error('Paste the sign-in link from your Supabase email.'); }
@@ -326,7 +336,7 @@
       document.addEventListener('visibilitychange', () => { if (!document.hidden) schedule(); });
       document.addEventListener('focusout', () => { if (status.state === 'waiting') schedule(); });
     }
-    return { start, schedule, sync, signIn, signInPassword, verifyEmailLink, signOut, clearSyncedCache, checkAccess, staffAction, claimOwner, recoverOwner, setPassword, requestDevice, can, canChange,
+    return { start, schedule, sync, signIn, signInPassword, setupAdministrator, verifyEmailLink, signOut, clearSyncedCache, checkAccess, staffAction, claimOwner, recoverOwner, setPassword, requestDevice, can, canChange,
       getAccess: () => access, isSignedIn: () => Boolean(session?.access_token), getStatus: () => status, getConflicts: () => conflicts };
   }
   const api = { snapshot, equivalent, merge, empty, create };

@@ -1591,6 +1591,20 @@ function staffAccessView(){
   const changeMode=mode=>{staffLoginMode=mode;render()};
   if(access.state==='checking'){card.append(el('h1',{},'Checking access…'));return card}
   if(access.state==='signed-out'){
+    if(staffLoginMode==='setup'){
+      const key=el('input',{type:'password',required:!portalAdminKey,autocomplete:'off',placeholder:portalAdminKey?'Saved key will be used':'Device Desk setup key'});
+      const password=el('input',{type:'password',required:true,minLength:12,maxLength:128,autocomplete:'new-password'});
+      const form=el('form',{},el('div',{class:'field'},el('label',{},portalAdminKey?'Setup key (saved if blank)':'Existing setup key',key)),
+        el('div',{class:'field'},el('label',{},'Choose a password',password)),
+        el('button',{type:'submit'},'Set up administrator'));
+      form.onsubmit=e=>{e.preventDefault();run(form.querySelector('button'),async()=>{
+        await workspaceSync.setupAdministrator(key.value.trim()||portalAdminKey,password.value,deviceName());
+        password.value='';staffLoginMode='login';workspaceSync.schedule();
+      })};
+      card.append(el('h1',{},'Set up administrator'),
+        el('p',{class:'muted'},'Use your existing Device Desk setup key and choose a password of at least 12 characters. No email is needed.'),
+        form,message,btn('Back to sign in',()=>changeMode('login'),'ghost'));return card;
+    }
     if(staffLoginMode==='sent'){
       card.append(el('h1',{},'Check your email'),
         el('p',{class:'muted'},'Open the sign-in email sent to '+staffEmailSent+' and tap its link. Open it in this browser.'),
@@ -1611,7 +1625,9 @@ function staffAccessView(){
     const form=el('form',{},el('div',{class:'field'},el('label',{},'Username or email',user)),
       el('div',{class:'field'},el('label',{},'Password',password)),el('button',{type:'submit'},'Sign in'));
     form.onsubmit=e=>{e.preventDefault();run(form.querySelector('button'),async()=>{await workspaceSync.signInPassword(user.value,password.value);password.value='';staffLoginMode='login';workspaceSync.schedule()})};
-    card.append(el('h1',{},'Sign in'),form,message,btn('Administrator email sign-in',()=>changeMode('email'),'ghost'));return card;
+    card.append(el('h1',{},'Sign in'),form,message,
+      btn('First-time administrator setup',()=>changeMode('setup'),'subtle'),
+      btn('Administrator email sign-in',()=>changeMode('email'),'ghost'));return card;
   }
   if(access.state==='access-error'){
     card.append(el('h1',{},'Could not verify access'),el('p',{class:'muted'},'Check your internet connection and try again.'),

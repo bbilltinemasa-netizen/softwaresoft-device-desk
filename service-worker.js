@@ -1,8 +1,8 @@
 'use strict';
-const CACHE_NAME='softwaresoft-device-desk-v64';
+const CACHE_NAME='softwaresoft-device-desk-v65';
 const APP_SHELL=[
   './','./index.html','./download.html','./feedback.html','./client.html','./client.css?v=portal3','./client.js?v=portal9','./manifest.webmanifest',
-  './style.css?v=20261229-3','./desk-layout.css?v=64','./glass.css?v=50','./promotions.css?v=59','./promotions-ui.js?v=55','./promo-motion.js?v=57','./promotions.js?v=55','./promotions.html','./catalog.js','./portal-config.js?v=20261229-1','./workspace-sync.js?v=3','./app.js?v=20270101-24',
+  './style.css?v=20261229-3','./desk-layout.css?v=64','./glass.css?v=50','./promotions.css?v=59','./promotions-ui.js?v=55','./promo-motion.js?v=57','./promotions.js?v=55','./promotions.html','./catalog.js','./portal-config.js?v=20261229-1','./workspace-sync.js?v=4','./app.js?v=20270102-25',
   './icon-192.png','./icon-512.png','./brand-mark.svg'
 ];
 self.addEventListener('install',event=>{
