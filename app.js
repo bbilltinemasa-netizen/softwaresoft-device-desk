@@ -61,7 +61,7 @@ const paths={
   Services:'M4 5h16v3H4z M4 11h16v3H4z M4 17h10v3H4z',
   'Collection log':'M4 4h16v4H4z M6 8v12h12V8 M9 12h6 M9 16h6',
   'Service calendar':'M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4 M8 14h2 M14 14h2 M8 18h2',
-  'Service promos':'M12 3v18 M3 12h18 M5.6 5.6l12.8 12.8 M18.4 5.6 5.6 18.4',
+  'Promotion services':'M12 3v18 M3 12h18 M5.6 5.6l12.8 12.8 M18.4 5.6 5.6 18.4',
   Invoices:'M6 2h9l4 4v16l-3-2-4 2-4-2-3 2V3z M9 9h6 M9 13h6',
   'Update resources':'M12 3v12 M7 10l5 5 5-5 M4 17v4h16v-4',
   Settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M19 5l-2 2 M7 17l-2 2'
@@ -124,7 +124,7 @@ function openWhatsAppShare({title='Share on WhatsApp',message='',number='',makeI
   actions.append(direct,copy);
   if(trackingUrl){
     const preview=el('a',{class:'linkbutton ghost',href:trackingUrl,target:'_blank',rel:'noopener noreferrer'},'Preview client page');
-    const copyLink=btn('Copy tracking link',async()=>{try{await navigator.clipboard.writeText(trackingUrl);toast('Tracking link copied')}catch{error.textContent='Copy the tracking link from the message below.'}},'ghost');
+    const copyLink=btn('Copy page link',async()=>{try{await navigator.clipboard.writeText(trackingUrl);toast('Page link copied')}catch{error.textContent='Copy the link from the message below.'}},'ghost');
     actions.append(preview,copyLink);
   }
   if(makeImage){
@@ -830,20 +830,28 @@ function promoCardCanvas(p,deviceImage){
   const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas is unavailable');
   const palettes={emerald:{bg:['#0c2118','#163b28','#0c1711'],surface:'#1b3024',accent:'#42d98a',secondary:'#205739',text:'#f3fbf5',muted:'#b7d2bf',frame:'#4fe39a',screen:'#15261b'},ocean:{bg:['#08182b','#12375d','#0c1728'],surface:'#142a43',accent:'#68b7ff',secondary:'#245a8a',text:'#f3f8ff',muted:'#b8d0e8',frame:'#80c3ff',screen:'#10233b'},sunset:{bg:['#28171b','#542d31','#211518'],surface:'#3a2527',accent:'#ff9878',secondary:'#8f4141',text:'#fff7f2',muted:'#e7c4bb',frame:'#ffad8d',screen:'#2e1e21'},violet:{bg:['#1c1230','#39225a','#171124'],surface:'#302044',accent:'#c5a0ff',secondary:'#6944a0',text:'#fbf7ff',muted:'#d2c2e8',frame:'#d0b0ff',screen:'#261b37'},ivory:{bg:['#f6f1e4','#e8dfca','#f9f7f0'],surface:'#fffdf7',accent:'#17633f',secondary:'#dce9dd',text:'#19291f',muted:'#5b6b60',frame:'#25764d',screen:'#e9f1e9'}};
   const design=promoDesignFor(p.design||p),layout=p.layout||design.layout,palette=p.palette||design.palette;
-  const theme=palettes[palette]||palettes.emerald;
+  const baseTheme=palettes[palette]||palettes.emerald,appearance=p.appearance||{},theme={...baseTheme};
+  if(/^#[0-9a-f]{6}$/i.test(appearance.primary||'')){theme.bg=[appearance.primary,'#14231d','#101a17'];theme.surface=appearance.primary;theme.text='#f3fbf5';theme.muted='#d4e5d9'}
+  if(/^#[0-9a-f]{6}$/i.test(appearance.accent||'')){theme.accent=appearance.accent;theme.frame=appearance.accent}
   const bg=ctx.createLinearGradient(0,0,1080,1920);bg.addColorStop(0,theme.bg[0]);bg.addColorStop(.5,theme.bg[1]);bg.addColorStop(1,theme.bg[2]);ctx.fillStyle=bg;ctx.fillRect(0,0,1080,1920);
   ctx.fillStyle=theme.accent;ctx.globalAlpha=layout==='spotlight' ? .22 : .12;ctx.beginPath();ctx.arc(layout==='editorial'?100:930,layout==='spotlight'?930:330,layout==='spotlight'?510:390,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
   const round=(x,y,w,h,r,color)=>{ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()};
   round(70,70,940,1780,52,theme.surface);
+  if(appearance.effect==='grid'||appearance.effect==='halo'||appearance.effect==='shine'||appearance.effect==='aurora'){
+    ctx.save();ctx.beginPath();ctx.roundRect(70,70,940,1780,52);ctx.clip();ctx.strokeStyle=theme.accent;ctx.globalAlpha=.14;
+    if(appearance.effect==='grid'){for(let x=70;x<1010;x+=42){ctx.beginPath();ctx.moveTo(x,70);ctx.lineTo(x,1850);ctx.stroke()}for(let y=70;y<1850;y+=42){ctx.beginPath();ctx.moveTo(70,y);ctx.lineTo(1010,y);ctx.stroke()}}
+    else if(appearance.effect==='halo'){for(let r=80;r<800;r+=55){ctx.beginPath();ctx.arc(960,180,r,0,Math.PI*2);ctx.stroke()}}
+    else{const shine=ctx.createLinearGradient(80,100,1000,900);shine.addColorStop(0,theme.accent);shine.addColorStop(1,'transparent');ctx.fillStyle=shine;ctx.fillRect(70,70,940,1780)}ctx.restore();
+  }
   if(layout==='editorial')round(112,118,12,1620,6,theme.accent);
   const markX=layout==='editorial'?154:112;
   round(markX,118,100,100,28,theme.accent);ctx.fillStyle=palette==='ivory'?'#fffdf7':'#102219';ctx.font='800 63px Segoe UI,Arial';ctx.textAlign='center';ctx.fillText('S',markX+50,190);
   ctx.textAlign='left';ctx.fillStyle=theme.text;ctx.font='700 34px Segoe UI,Arial';ctx.fillText((state.settings.business||'softwaresoft').toUpperCase(),markX+128,160);
   ctx.fillStyle=theme.muted;ctx.font='500 20px Segoe UI,Arial';ctx.fillText('INCORPORATED  |  SYSTEMS',markX+128,195);
   round(markX,270,225,48,24,theme.secondary);ctx.fillStyle=theme.text;ctx.font='700 19px Segoe UI,Arial';ctx.fillText('SERVICE UPDATE',markX+24,301);
-  ctx.fillStyle=theme.text;ctx.font=layout==='editorial'?'800 62px Segoe UI,Arial':'800 68px Segoe UI,Arial';const words=(p.title||'NEW SERVICE').trim().split(/\s+/);let line='',lines=[],max=layout==='editorial'?800:850;
+  ctx.fillStyle=theme.text;const face={classic:'Georgia,serif',bold:'Arial Black,Arial',mono:'monospace',modern:'Segoe UI,Arial'}[appearance.font]||'Segoe UI,Arial';ctx.font='800 '+(layout==='editorial'?62:68)+'px '+face;const words=(p.title||'NEW SERVICE').trim().split(/\s+/);let line='',lines=[],max=layout==='editorial'?800:850;
   for(const word of words){const next=line?line+' '+word:word;if(ctx.measureText(next).width>max&&line){lines.push(line);line=word}else line=next}if(line)lines.push(line);
-  let y=layout==='spotlight'?400:420;ctx.textAlign=layout==='spotlight'?'center':'left';for(const item of lines.slice(0,3)){ctx.fillText(item,layout==='spotlight'?540:markX,y);y+=82}ctx.textAlign='left';
+  let y=layout==='spotlight'?400:420;const position=appearance.position||(layout==='spotlight'?'center':'left');ctx.textAlign=position==='right'?'right':position==='center'?'center':'left';for(const item of lines.slice(0,3)){ctx.fillText(item,position==='right'?968:position==='center'?540:markX,y);y+=82}ctx.textAlign='left';
   round(112,690,856,610,layout==='spotlight'?80:36,theme.bg[0]);
   if(deviceImage){try{const ratio=Math.min(680/deviceImage.width,520/deviceImage.height),w=deviceImage.width*ratio,h=deviceImage.height*ratio;ctx.drawImage(deviceImage,540-w/2,735+(520-h)/2,w,h)}catch{}}
   else{
@@ -912,23 +920,83 @@ function promoFallbackImage(label='Phone'){
   const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 260"><rect width="420" height="260" rx="16" fill="#edf4ee"/><rect x="152" y="24" width="116" height="212" rx="23" fill="#17633f"/><rect x="161" y="35" width="98" height="190" rx="16" fill="#f8faf8"/><rect x="188" y="42" width="44" height="6" rx="3" fill="#a9b8ad"/><circle cx="210" cy="211" r="5" fill="#42d98a"/><text x="210" y="142" text-anchor="middle" font-family="Arial" font-size="16" font-weight="700" fill="#17633f">'+safe+'</text></svg>';
   return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
 }
+function promoIllustration(label){
+  const c=document.createElement('canvas');c.width=700;c.height=850;const x=c.getContext('2d');if(!x)return '';
+  const g=x.createLinearGradient(0,0,700,850);g.addColorStop(0,'#163e2c');g.addColorStop(1,'#69bc88');x.fillStyle=g;x.fillRect(0,0,700,850);
+  const round=(a,b,w,h,r,color)=>{x.fillStyle=color;x.beginPath();x.roundRect(a,b,w,h,r);x.fill()};
+  round(205,90,290,650,48,'#b5d3be');round(217,102,266,626,39,'#11251b');
+  const screen=x.createLinearGradient(230,130,470,690);screen.addColorStop(0,'#2e7451');screen.addColorStop(1,'#102d20');round(229,115,242,600,32,screen);round(300,126,100,15,8,'#10251b');
+  x.fillStyle='#d7f3df';x.textAlign='center';x.font='700 20px Segoe UI,Arial';x.fillText('DEVICE ILLUSTRATION',350,410);x.font='600 22px Segoe UI,Arial';x.fillText(String(label||'Phone').slice(0,30),350,450);return c.toDataURL('image/png');
+}
+async function findExactPromoImage(model){
+  const clean=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,' ');
+  const target=clean(model.replace(/\([^)]*\)/g,'')).replace(/^apple /,'');if(!target||target==='all phone models')return null;
+  const terms=target.split(' ').filter(t=>!['smartphone','phone','mobile'].includes(t)),needle=terms.join(' ');
+  const variants=['ultra','pro','plus','max','mini','lite','fe','se','fold','flip'];
+  for(const query of ['"'+model.replace(/["()]/g,' ')+'"','"'+terms.join(' ')+'" smartphone']){
+    const params=new URLSearchParams({action:'query',generator:'search',gsrsearch:'filetype:bitmap '+query,gsrnamespace:'6',gsrlimit:'30',prop:'imageinfo',iiprop:'url|extmetadata',iiurlwidth:'800',format:'json',origin:'*'});
+    const response=await fetch('https://commons.wikimedia.org/w/api.php?'+params);if(!response.ok)continue;
+    const pages=Object.values((await response.json()).query?.pages||{}),matches=[];
+    for(const page of pages){const info=page.imageinfo?.[0];if(!info?.thumburl)continue;const name=clean(page.title.replace(/^File:/i,''));
+      if(!(' '+name+' ').includes(' '+needle+' ')||/\b(case|cover|wallpaper|repair|teardown|logo|packaging)\b/.test(name))continue;
+      if(variants.some(v=>(' '+name+' ').includes(' '+v+' ')&&!terms.includes(v)))continue;
+      const plain=v=>{const el=document.createElement('span');el.innerHTML=v||'';return el.textContent.trim()};
+      const license=plain(info.extmetadata?.LicenseShortName?.value),author=plain(info.extmetadata?.Artist?.value);
+      if(!/^(CC BY|CC0|Public domain|PD|GFDL)/i.test(license))continue;
+      matches.push({url:info.thumburl,credit:[page.title.replace(/^File:/,''),author,license,info.descriptionurl].filter(Boolean).join(' · ')});
+    }
+    if(matches.length)return matches[0];
+  }
+  return null;
+}
+function promotionOptions(p,onChange){
+  let appearance={...PromoDesign.defaults,...p.appearance},models=[...(p.supportedModels||[])];
+  const service=el('input',{value:p.service||'',placeholder:'Choose or enter a service',list:'promotion-service-types'}),types=el('datalist',{id:'promotion-service-types'},serviceTypes.map(v=>el('option',{value:v})));
+  const whatsapp=el('input',{type:'tel',value:p.whatsapp||state.settings.businessWhatsApp||'',placeholder:'+237…'});
+  const controls={},fields=[];
+  for(const [key,label,options] of [['font','Font',PromoDesign.fonts],['layout','Layout',PromoDesign.layouts],['effect','Effect',PromoDesign.effects],['position','Text position',PromoDesign.positions]]){
+    const select=el('select',{},options.map(v=>el('option',{value:v},v)));select.value=appearance[key];controls[key]=select;select.onchange=()=>{appearance[key]=select.value;onChange()};fields.push(el('div',{class:'field'},el('label',{},label,select)));
+  }
+  for(const [key,label] of [['primary','Base color'],['accent','Accent color']]){
+    const input=el('input',{type:'color',value:appearance[key]});controls[key]=input;input.oninput=()=>{appearance[key]=input.value;onChange()};fields.push(el('div',{class:'field'},el('label',{},label,input)));
+  }
+  const search=el('input',{type:'search',placeholder:'Search supported phone models'}),tags=el('div',{class:'promotion-model-tags'}),results=el('div',{class:'promotion-model-results'});
+  function drawModels(){tags.replaceChildren(...models.map(m=>btn(m+' ×',()=>{models=models.filter(x=>x!==m);drawModels()},'ghost')));const q=search.value.trim().toLowerCase();
+    const found=q?[...new Set(catalog.filter(x=>(x.brand+' '+x.model+' '+x.code).toLowerCase().includes(q)).map(x=>x.brand+' '+x.model))].filter(x=>!models.includes(x)).slice(0,12):[];
+    results.replaceChildren(...found.map(m=>btn(m,()=>{if(models.length<300)models.push(m);search.value='';drawModels()},'ghost')));
+  }
+  search.oninput=drawModels;const add=btn('Add typed model',()=>{const v=search.value.trim();if(v&&models.length<300&&!models.includes(v))models.push(v);search.value='';drawModels()},'ghost');drawModels();
+  const node=el('section',{class:'promotion-controls'},el('div',{class:'fields'},el('div',{class:'field'},el('label',{},'Service to announce',service),types),el('div',{class:'field'},el('label',{},'Business WhatsApp',whatsapp)),fields),
+    el('div',{class:'promotion-models'},el('strong',{},'Supported models'),search,results,add,tags));
+  return {node,get value(){return {service:service.value.trim(),whatsapp:whatsapp.value,appearance:{...appearance},supportedModels:[...models]}},setAppearance(next){appearance={...next};for(const key in controls)controls[key].value=appearance[key]}};
+}
 function promoForm(existing){
   const p=existing||{title:'',device:'',description:'',cta:'MESSAGE US ON WHATSAPP',imageUrl:'',imageData:'',layout:'signature',palette:'emerald',design:'emerald-signature'};
-  let selected=p.imageData||p.imageUrl||'',imageCredit=p.imageCredit||'';let imageBusy=false;
+  let selected=p.imageData||p.imageUrl||'',imageCredit=p.imageCredit||'',selectedModel=p.device||'';let imageBusy=false;
   const title=el('input',{value:p.title,placeholder:'e.g. FRP service now available',maxlength:80}),device=el('input',{value:p.device,placeholder:'Search any brand or model',list:'promo-device-options',maxlength:90});
   const suggestions=el('datalist',{id:'promo-device-options'});const desc=el('textarea',{placeholder:'Add a short description for your clients',maxlength:240});desc.value=p.description||'';
   const cta=el('input',{value:p.cta||'MESSAGE US ON WHATSAPP',maxlength:48});
   const designSelect=el('select',{},...promoDesigns.map(x=>el('option',{value:x.id},x.name)));const selectedDesign=promoDesignFor(p);designSelect.value=p.design||selectedDesign.id;
   const imageInput=el('input',{type:'file',accept:'image/*'}),preview=el('div',{class:'promo-preview'}),resultBox=el('div',{class:'promo-search-area'}),error=el('p',{class:'muted',role:'alert'});
+  const options=promotionOptions(p,()=>drawPreview());
   let searchTimer;
   function updateSuggestions(){clearTimeout(searchTimer);searchTimer=setTimeout(()=>{const q=device.value.trim().toLowerCase();suggestions.replaceChildren(...(q?catalog.filter(x=>[x.brand,x.model,x.code].join(' ').toLowerCase().includes(q)).slice(0,12).map(x=>el('option',{value:x.brand+' '+x.model+(x.code?' ('+x.code+')':'')})):[]));},100)}
-  function drawPreview(){const design=promoDesignFor(designSelect.value);const pane=el('div',{class:'promo-art','data-layout':design.layout,'data-palette':design.palette});if(selected){const img=el('img',{src:selected,alt:'Selected device for promotion'});img.onerror=()=>{selected=promoFallbackImage(device.value||'Phone');imageCredit='Original softwaresoft device illustration';drawPreview()};pane.append(img)}else pane.append(el('div',{class:'promo-phone-placeholder'},el('span',{},'S'),el('strong',{},device.value||'Your device')));
-    pane.append(el('div',{class:'promo-art-copy'},el('small',{},(state.settings.business||'softwaresoft')+' · SERVICE UPDATE'),el('h2',{},title.value||'Your new service'),el('strong',{},device.value||'All phone models'),el('p',{},desc.value||'Add a short message for your clients.'),el('span',{},cta.value||'MESSAGE US ON WHATSAPP'),el('small',{},'Customer-authorized services only'),imageCredit?el('small',{},'Image credit: '+imageCredit):null));preview.replaceChildren(pane)}
-  [title,device,desc,cta].forEach(x=>x.addEventListener('input',()=>{if(x===device)updateSuggestions();drawPreview()}));designSelect.addEventListener('change',drawPreview);
-  imageInput.onchange=async()=>{const f=imageInput.files?.[0];if(!f)return;imageBusy=true;error.textContent='Loading image…';try{if(!f.type.startsWith('image/')||f.size>12*1024*1024)throw Error('Choose an image under 12 MB.');selected=await resizePhoto(f);imageCredit='';error.textContent='Uploaded image selected.';drawPreview()}catch(e){error.textContent=e.message||'Could not read the image.'}finally{imageBusy=false;imageInput.value=''}};
-  function chooseImage(url,name,credit){selected=url;imageCredit=credit||name;error.textContent='Commons image selected. Credit will be included in the exported promo.';drawPreview()}
+  function drawPreview(){preview.replaceChildren(PromoDesign.card({...options.value,business:state.settings.business,title:title.value,device:device.value,description:desc.value,image:selected},false))}
+  [title,device,desc,cta].forEach(x=>x.addEventListener('input',()=>{if(x===device){updateSuggestions();if(selected&&device.value.trim()!==selectedModel){selected='';imageCredit=''}}drawPreview()}));designSelect.addEventListener('change',drawPreview);
+  imageInput.onchange=async()=>{const f=imageInput.files?.[0];if(!f)return;imageBusy=true;error.textContent='Loading image…';try{if(!f.type.startsWith('image/')||f.size>12*1024*1024)throw Error('Choose an image under 12 MB.');selected=await resizePhoto(f);selectedModel=device.value.trim();imageCredit='';error.textContent='Uploaded image selected.';drawPreview()}catch(e){error.textContent=e.message||'Could not read the image.'}finally{imageBusy=false;imageInput.value=''}};
+  function chooseImage(url,name,credit){selected=url;selectedModel=device.value.trim();imageCredit=credit||name;error.textContent='Commons image selected. Credit will be included in the exported promo.';drawPreview()}
   function loadSearch(query=device.value){resultBox.replaceChildren(promoImageSearch(query,chooseImage))}
-  const generate=()=>{designSelect.value=randomPromoDesign(designSelect.value).id;drawPreview();toast('Fresh promo design generated')};
+  async function findExact(){
+    const model=device.value.trim();if(!model){error.textContent='Enter a specific phone model first.';return}
+    imageBusy=true;error.textContent='Searching for an exact model photo…';
+    try{const match=await findExactPromoImage(model);if(device.value.trim()!==model)return;
+      if(match){selected=match.url;imageCredit=match.credit;error.textContent='Exact model photo selected from Wikimedia Commons.'}
+      else{selected=promoIllustration(model);imageCredit='Original softwaresoft illustration · '+model;error.textContent='No licensed exact-model photo found. An illustration was selected.'}
+      selectedModel=model;drawPreview();
+    }catch{if(device.value.trim()===model){selected=promoIllustration(model);selectedModel=model;imageCredit='Original softwaresoft illustration · '+model;error.textContent='Photo search unavailable. An illustration was selected.';drawPreview()}}
+    finally{imageBusy=false}
+  }
+  const generate=()=>{if(!title.value.trim()&&options.value.service)title.value=options.value.service+' now available';const previous=JSON.stringify(options.value.appearance);let next;do{next=PromoDesign.generate()}while(JSON.stringify(next)===previous);options.setAppearance(next);drawPreview();if(device.value.trim()&&!selected)findExact();else toast('Fresh colors, font, layout and effect generated')};
   const brandShortcuts=el('div',{class:'promo-brand-shortcuts'},...promoImageBrands.map(([label])=>btn(label,()=>loadSearch(label+' smartphone'),'ghost')));
   drawPreview();
   const editor=el('div',{class:'promo-editor'},el('div',{class:'fields'},
@@ -936,16 +1004,17 @@ function promoForm(existing){
     el('div',{class:'field'},el('label',{},'Phone brand or model',device),suggestions),
     el('div',{class:'field full'},el('label',{},'Client message',desc)),
     el('div',{class:'field full'},el('label',{},'Button text',cta)),
-    el('div',{class:'field full'},el('label',{},'Design style · 10 curated themes',designSelect)),
-    el('div',{class:'field full promo-image-control'},el('strong',{},'Device photos · model and brand image library'),btn('Search model + brand photos',loadSearch,'ghost'),el('label',{},'Upload your own phone image',imageInput),brandShortcuts,resultBox)),error,
+    options.node,
+    el('div',{class:'field full promo-image-control'},el('strong',{},'Device photos'),btn('Find exact model photo',findExact,'subtle'),btn('Browse model and brand photos',loadSearch,'ghost'),el('label',{},'Upload your own phone image',imageInput),brandShortcuts,resultBox)),error,
     el('div',{class:'promo-preview-wrap'},el('div',{class:'promo-preview-heading'},el('h3',{},'Preview · WhatsApp Status'),btn('✦ Generate design',generate,'generate-button')),preview),
-    el('div',{class:'form-actions'},btn('Cancel',()=>{promoEditing=null;promoEditorOpen=false;render()},'ghost'),btn(existing?'Save changes':'Save promo',()=>{
+    el('div',{class:'form-actions'},btn('Cancel',()=>{promoEditing=null;promoEditorOpen=false;render()},'ghost'),btn(existing?'Save changes':'Save promo',async()=>{
       if(imageBusy){error.textContent='Wait for the image to finish loading.';return}
       if(!title.value.trim()){error.textContent='Enter a service headline.';return}
-      const design=promoDesignFor(designSelect.value);const record={...p,id:existing?.id||uid(),title:title.value.trim(),device:device.value.trim()||'All phone models',description:desc.value.trim(),cta:cta.value.trim()||'MESSAGE US ON WHATSAPP',design:design.id,layout:design.layout,palette:design.palette,imageData:selected.startsWith('data:image/')?selected:'',imageUrl:selected.startsWith('http')?selected:'',imageCredit,updatedAt:today()};
+      const design=promoDesignFor(designSelect.value);const record={...p,...options.value,id:existing?.id||uid(),title:title.value.trim(),device:device.value.trim()||'All phone models',description:desc.value.trim(),cta:cta.value.trim()||'MESSAGE US ON WHATSAPP',design:design.id,layout:options.value.appearance.layout,palette:design.palette,imageData:selected.startsWith('data:image/')?selected:'',imageUrl:selected.startsWith('http')?selected:'',imageCredit,updatedAt:today()};
+      if(record.published){try{await publishPromotion(record,true)}catch(e){error.textContent=e.message;return}}
       const previous=state.promos;
       if(existing)state.promos=state.promos.map(x=>x.id===existing.id?record:x);else state.promos.push(record);
-      if(save()){promoEditing=null;promoEditorOpen=false;render();toast('Service promo saved')}
+      if(save()){promosLoaded=false;promoEditing=null;promoEditorOpen=false;render();toast('Promotion saved')}
       else state.promos=previous;
     })));
   return editor;
@@ -960,13 +1029,48 @@ async function promoImageBlob(p){
   return new Promise((resolve,reject)=>promoCardCanvas(p,image).toBlob(blob=>blob?resolve(blob):reject(Error('Image unavailable')),'image/png'));
 }
 function promoShare(p){
-  openWhatsAppShare({title:'Share service announcement',message:[p.title,p.device,p.description,p.cta||'MESSAGE US ON WHATSAPP'].filter(Boolean).join('\n'),makeImage:()=>promoImageBlob(p),filename:'softwaresoft-service.png'});
+  if(!p.published){toast('Publish this promotion first to share its interactive page.');return}
+  const link=PromoDesign.url(p.id);
+  openWhatsAppShare({title:'Share service announcement',message:[p.title,p.device,p.description,'Check supported models and chat with us: '+link].filter(Boolean).join('\n'),trackingUrl:link,makeImage:()=>promoImageBlob(p),filename:'softwaresoft-service.png'});
+}
+async function promotionRequest(body){
+  const endpoint=portalConfig.endpoint?.replace(/client-portal$/,'service-promotions');if(!endpoint)throw Error('Promotion cloud settings are missing.');
+  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json',apikey:portalConfig.publishableKey},body:JSON.stringify(body)});
+  const result=await response.json().catch(()=>({}));if(!response.ok)throw Error(result.error||'Could not connect to promotions.');return result;
+}
+async function allPublishedPromos(){
+  const rows=[];let offset=0;
+  do{const page=await promotionRequest({action:'list',offset});rows.push(...(page.promotions||[]));if(page.nextOffset==null)break;if(page.nextOffset<=offset)throw Error('Could not load the next promotion page.');offset=page.nextOffset}while(true);
+  return rows;
+}
+async function publishPromotion(p,published){
+  if(!portalAdminKey)throw Error('Save the staff sync key in Settings first.');
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(p.id))throw Error('Save a new promotion in the online desk before publishing.');
+  const whatsapp=whatsappDigits(p.whatsapp||state.settings.businessWhatsApp||'');
+  if(published&&(!p.service||!whatsapp))throw Error('Choose a service and enter the business WhatsApp number with country code.');
+  const content={title:p.title,service:p.service||p.title,description:p.description,device:p.device,cta:p.cta,business:state.settings.business,whatsapp,image:p.imageData||p.imageUrl||'',imageCredit:p.imageCredit,supportedModels:p.supportedModels||[],appearance:p.appearance||PromoDesign.defaults};
+  await promotionRequest({action:'save',id:p.id,adminKey:portalAdminKey,published,content});
+}
+let publishedPromos=[],promosLoaded=false,promosLoading=false;
+async function loadPublishedPromos(){
+  if(promosLoading)return;promosLoading=true;
+  try{const rows=await allPublishedPromos();publishedPromos=rows.map(row=>({...row.content,id:row.id,published:true,imageData:row.content.image?.startsWith('data:')?row.content.image:'',imageUrl:row.content.image?.startsWith('https:')?row.content.image:'',updatedAt:row.updated_at}));}
+  catch(e){toast(e.message||'Could not load published promotions.')}finally{promosLoaded=true;promosLoading=false;if(current==='Promotion services'&&!promoEditorOpen)render()}
+}
+async function setPromotionPublished(p,enabled){
+  try{await publishPromotion(p,enabled);p.published=enabled;const index=state.promos.findIndex(x=>x.id===p.id);if(index<0)state.promos.push(p);else state.promos[index]=p;
+    if(!save())return;promosLoaded=false;await loadPublishedPromos();render();toast(enabled?'Promotion published':'Promotion removed from client page');
+  }catch(e){toast(e.message||'Could not update the promotion.')}
 }
 function promosView(){
-  if(promoEditorOpen)return el('div',{},heading(promoEditing?'Edit service promo':'New service promo','Build a branded image for WhatsApp Status and client chats.'),promoForm(promoEditing));
-  const cards=[...state.promos].reverse().map(p=>el('article',{class:'promo-saved-card'},el('div',{class:'promo-saved-thumb'},el('span',{},'S'),el('strong',{},p.device||'All phone models')),el('div',{class:'promo-saved-info'},el('h3',{},p.title),el('p',{class:'muted'},p.description||'Service announcement'),el('div',{class:'row-actions'},btn('Edit',()=>{promoEditing=p;promoEditorOpen=true;render()},'ghost'),btn('Download PNG',()=>promoDownload(p),'subtle'),btn('Share',()=>promoShare(p)),btn('Delete',()=>{if(confirm('Delete this saved promo?')){state.promos=state.promos.filter(x=>x.id!==p.id);if(save())render()}} ,'danger')))));
+  if(promoEditorOpen)return el('div',{},heading(promoEditing?'Edit promotion':'New promotion','Generate a design and choose the models clients can check.'),promoForm(promoEditing));
+  if(!promosLoaded&&!promosLoading)queueMicrotask(loadPublishedPromos);
+  const local=state.promos.map(p=>p.published?(publishedPromos.find(x=>x.id===p.id)||p):p);
+  const combined=[...local,...publishedPromos.filter(p=>!local.some(x=>x.id===p.id))];
+  const cards=combined.reverse().map(p=>el('article',{class:'promo-saved-card'},el('div',{class:'promo-saved-thumb'},el('span',{},'S'),el('strong',{},p.device||'All phone models')),el('div',{class:'promo-saved-info'},el('h3',{},p.title),el('p',{class:'muted'},(p.published?'Published · ':'Draft · ')+(p.description||'Service announcement')),el('div',{class:'row-actions'},btn('Edit',()=>{promoEditing=p;promoEditorOpen=true;render()},'ghost'),btn(p.published?'Unpublish':'Publish',()=>setPromotionPublished(p,!p.published),'subtle'),p.published?btn('Share link',()=>promoShare(p)):null,btn('Download PNG',()=>promoDownload(p),'ghost'),btn('Delete',async()=>{if(!confirm('Delete this saved promo?'))return;if(p.published){await setPromotionPublished(p,false);if(p.published)return}state.promos=state.promos.filter(x=>x.id!==p.id);if(save())render()},'danger')))));
   const start=()=>{promoEditing=null;promoEditorOpen=true;render()};
-  return el('div',{},heading('Service promos','Create branded service announcements for WhatsApp Status and client chats.',btn('+ New service promo',start)),
+  return el('div',{},heading('Promotion services','Manage client-facing service pages and share interactive announcements.',btn('+ New promotion',start)),
+    el('div',{class:'actions'},el('a',{class:'linkbutton',href:PromoDesign.url(),target:'_blank',rel:'noopener noreferrer'},'Open client promotions'),btn('Refresh published',loadPublishedPromos,'ghost')),
     el('section',{class:'promo-intro'},el('div',{class:'eyebrow'},'softwaresoft · Service announcements'),el('h2',{},'Turn a service update into a shareable post.'),el('p',{class:'muted'},'Search across phone brands and models, add your service details, preview the branded layout, and save a PNG for WhatsApp.')),
     panel('Saved promos',cards.length?el('div',{class:'promo-saved-list'},cards):empty('No service promos yet','Create a post for a service you want clients to know about.',btn('+ New service promo',start))));
 }
@@ -1146,7 +1250,7 @@ $('restoreInput').onchange=async e=>{
 };
 function render(){
   updateDeskBack();
-  timerPainters=[];applyTheme();if(!adminUnlocked){document.body.classList.add('admin-locked');$('nav').replaceChildren();$('crumb').textContent='Workspace / Locked';$('main').replaceChildren(adminUnlockView());return}document.body.classList.remove('admin-locked');nav();const views={'Dashboard':dashboard,'Phone catalog':catalogView,'Services':servicesView,'Repair jobs':jobsView,'Service calendar':serviceCalendarView,'Collection log':collectionLogView,'Service promos':promosView,'Invoices':invoicesView,'Update resources':resourcesView,'Settings':settingsView};
+  timerPainters=[];applyTheme();if(!adminUnlocked){document.body.classList.add('admin-locked');$('nav').replaceChildren();$('crumb').textContent='Workspace / Locked';$('main').replaceChildren(adminUnlockView());return}document.body.classList.remove('admin-locked');nav();const views={'Dashboard':dashboard,'Phone catalog':catalogView,'Services':servicesView,'Repair jobs':jobsView,'Service calendar':serviceCalendarView,'Collection log':collectionLogView,'Promotion services':promosView,'Invoices':invoicesView,'Update resources':resourcesView,'Settings':settingsView};
   const view=views[current]();$('main').replaceChildren(view);
   if(!storageOK)$('main').prepend(el('div',{class:'notice'},'Browser storage could not be read or saved. Export a backup before closing.'));
 }

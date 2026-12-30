@@ -1,2 +1,5 @@
 [functions.client-portal]
 verify_jwt = false
+
+[functions.service-promotions]
+verify_jwt = false
