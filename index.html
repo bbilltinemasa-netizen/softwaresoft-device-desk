@@ -21,11 +21,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="style.css?v=20261229-3">
   <link rel="stylesheet" href="desk-layout.css?v=49">
+  <link rel="stylesheet" href="glass.css?v=50">
   <script>
     (()=>{const root=document.documentElement;const fit=()=>{const width=Math.max(1,window.innerWidth||root.clientWidth||360),height=Math.round(window.visualViewport?.height||window.innerHeight||640);root.dataset.screen=width<600?'phone':width<980?'tablet':'desktop';root.style.setProperty('--app-vw',width+'px');root.style.setProperty('--app-vh',height+'px')};fit();window.addEventListener('resize',fit,{passive:true});window.visualViewport?.addEventListener('resize',fit,{passive:true});window.addEventListener('orientationchange',()=>setTimeout(fit,120),{passive:true})})();
   </script>
 </head>
-<body>
+<body class="desk-app">
   <div class="app-splash" id="appSplash" role="status" aria-live="polite" aria-label="Opening softwaresoft Device Desk">
     <img class="splash-mark" src="brand-mark.svg" alt="softwaresoft S logo">
     <strong>softwaresoft</strong><span>INCORPORATED | SYSTEMS</span>

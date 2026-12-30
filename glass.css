@@ -1,0 +1,46 @@
+/* Apple-inspired glass materials for navigation and controls. */
+:root{
+  --glass-surface:rgba(31,43,40,.88);--glass-control:rgba(57,76,66,.75);
+  --glass-edge:rgba(203,236,215,.23);--glass-shadow:0 8px 26px rgba(0,0,0,.22);
+  --glass-blur:blur(22px) saturate(155%);
+}
+:root[data-theme="light"]{
+  --glass-surface:rgba(246,251,247,.86);--glass-control:rgba(228,241,231,.8);
+  --glass-edge:rgba(255,255,255,.9);--glass-shadow:0 8px 24px rgba(36,72,46,.12);
+}
+body.desk-app, :root[data-theme="light"] body.desk-app{
+  background-color:var(--bg);
+  background-image:radial-gradient(ellipse at 12% 0%,rgba(54,158,94,.20),transparent 42%),radial-gradient(ellipse at 88% 18%,rgba(99,176,132,.13),transparent 42%);
+  background-attachment:fixed;
+}
+.desk-app .desk-topbar,.desk-app .sidebar,.desk-app dialog{
+  background:var(--glass-surface);border-color:var(--glass-edge);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+  box-shadow:var(--glass-shadow);
+}
+.desk-app .desk-topbar{border-bottom:1px solid var(--glass-edge)}
+.desk-app .sidebar{border-right:1px solid var(--glass-edge)}
+.desk-app .desk-menu-toggle,.desk-app .desk-back,.desk-app .desk-topbar .ghost,.desk-app .navitem.active{
+  border-radius:999px;background:var(--glass-control);border:1px solid var(--glass-edge);
+  box-shadow:inset 0 1px 0 var(--glass-edge),0 2px 8px rgba(0,0,0,.06);
+}
+.desk-app .navitem.active{color:var(--text);box-shadow:inset 3px 0 #42d98a,inset 0 1px 0 var(--glass-edge)}
+.desk-app .desk-primary,.desk-app .desk-topbar .linkbutton{
+  border-radius:999px;background:linear-gradient(150deg,#54e59b,#28bc72);color:#10291c;
+  border:1px solid rgba(178,255,207,.65);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 3px 12px rgba(25,135,74,.18);
+}
+.desk-app .desk-welcome{background:radial-gradient(ellipse at 90% 0%,rgba(117,210,152,.32),transparent 46%),linear-gradient(115deg,#173d2a,#20533b 60%,#1b4034);border-color:rgba(150,223,172,.35);box-shadow:inset 0 1px 0 rgba(224,255,229,.2),var(--glass-shadow)}
+.desk-app .desk-stat,.desk-app .desk-shortcut,.desk-app .job-card,.desk-app .panel{border-radius:18px;box-shadow:0 3px 12px rgba(0,0,0,.05)}
+.desk-app dialog{border-radius:24px}.desk-app dialog::backdrop{background:rgba(9,21,15,.42);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+.desk-client{background:radial-gradient(ellipse at 5% 0%,#ccebd6,transparent 48%),linear-gradient(180deg,#eaf3ec,#f5f7f4 480px);background-attachment:fixed}
+.desk-client .client-brand{width:calc(100% - 24px);max-width:880px;margin:10px auto 0;border-radius:24px;background:rgba(248,253,249,.84);border:1px solid rgba(255,255,255,.95);box-shadow:0 6px 20px rgba(36,72,46,.12);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+.desk-client .tracking-refresh,.desk-client .client-retry{border-radius:999px}
+@supports not (backdrop-filter:blur(1px)){
+  .desk-app .desk-topbar,.desk-app .sidebar,.desk-app dialog{background:var(--panel)}
+  .desk-client .client-brand{background:#f5faf6}
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
+  .desk-app .desk-topbar,.desk-app .sidebar,.desk-app dialog{background:var(--panel);-webkit-backdrop-filter:none;backdrop-filter:none;border-color:var(--line)}
+  .desk-client .client-brand{background:#f5faf6;-webkit-backdrop-filter:none;backdrop-filter:none}
+}
+@media(max-width:600px){.desk-app.desk-menu-expanded .sidebar{border-radius:0 0 20px 20px}.desk-client .client-brand{padding:12px;border-radius:18px}}
