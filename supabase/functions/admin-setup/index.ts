@@ -3,7 +3,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
@@ -21,11 +21,15 @@ async function matches(a: string, b: string) {
 }
 Deno.serve(async req => {
   if(req.method==='OPTIONS') return new Response('ok',{headers:cors});
-  if(req.method!=='POST') return json({error:'Use POST.'},405);
+  if(req.method!=='POST'&&req.method!=='GET') return json({error:'Use GET or POST.'},405);
   const url=Deno.env.get('SUPABASE_URL'), service=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   const secret=Deno.env.get('PORTAL_ADMIN_KEY');
   if(!url||!service||!secret) return json({error:'Administrator setup is unavailable.'},503);
   const db=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
+  if(req.method==='GET'){
+    const {data:owner,error}=await db.from('staff_members').select('user_id').eq('role','owner').maybeSingle();
+    return error?json({error:'Could not check administrator setup.'},503):json({setupAvailable:!owner});
+  }
   const ip=(req.headers.get('x-forwarded-for')||'unknown').split(',')[0].trim().slice(0,128);
   const {data:allowed,error:limitError}=await db.rpc('allow_admin_setup',{p_client:await hash(ip)});
   if(limitError) return json({error:'Administrator setup is unavailable.'},503);

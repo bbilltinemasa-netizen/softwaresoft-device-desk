@@ -137,6 +137,17 @@
       try { await claimOwner(setupKey,deviceName); }
       catch(error) { await checkAccess(); throw error; }
     }
+    async function getSetupStatus() {
+      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
+      try{
+        const response=await fetch(new URL('admin-setup',options.config.endpoint),{
+          headers:{apikey:options.config.publishableKey},cache:'no-store',signal:controller.signal
+        });
+        if(!response.ok) return null;
+        const data=await response.json();
+        return typeof data.setupAvailable==='boolean'?data.setupAvailable:null;
+      }catch{return null}finally{clearTimeout(timeout)}
+    }
     async function signInPassword(username, password, skipAccessCheck=false) {
       const email = username.includes('@') ? username.trim().toLowerCase() : username.trim().toLowerCase() + '@staff.device-desk.invalid';
       const data = await authRequest(authUrl('token?grant_type=password'), { email, password });
@@ -336,7 +347,7 @@
       document.addEventListener('visibilitychange', () => { if (!document.hidden) schedule(); });
       document.addEventListener('focusout', () => { if (status.state === 'waiting') schedule(); });
     }
-    return { start, schedule, sync, signIn, signInPassword, setupAdministrator, verifyEmailLink, signOut, clearSyncedCache, checkAccess, staffAction, claimOwner, recoverOwner, setPassword, requestDevice, can, canChange,
+    return { start, schedule, sync, signIn, signInPassword, setupAdministrator, getSetupStatus, verifyEmailLink, signOut, clearSyncedCache, checkAccess, staffAction, claimOwner, recoverOwner, setPassword, requestDevice, can, canChange,
       getAccess: () => access, isSignedIn: () => Boolean(session?.access_token), getStatus: () => status, getConflicts: () => conflicts };
   }
   const api = { snapshot, equivalent, merge, empty, create };

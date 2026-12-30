@@ -1601,8 +1601,9 @@ function staffAccessView(){
         await workspaceSync.setupAdministrator(key.value.trim()||portalAdminKey,password.value,deviceName());
         password.value='';staffLoginMode='login';workspaceSync.schedule();
       })};
-      card.append(el('h1',{},'Set up administrator'),
-        el('p',{class:'muted'},'Use your existing Device Desk setup key and choose a password of at least 12 characters. No email is needed.'),
+      card.append(el('h1',{},'Create administrator account'),
+        el('p',{class:'muted'},'Choose a password of at least 12 characters. Use your existing Device Desk staff cloud key to authorize setup.'),
+        el('p',{class:'muted'},'Your sign-in username will be main-admin.'),
         form,message,btn('Back to sign in',()=>changeMode('login'),'ghost'));return card;
     }
     if(staffLoginMode==='sent'){
@@ -1738,6 +1739,12 @@ if(window.DeviceDeskWorkspace){
 $('workspaceStatus').onclick=()=>navigate('Settings');
 render();
 workspaceSync?.start();
+workspaceSync?.getSetupStatus().then(available=>{
+  if(available===true&&workspaceSync.getAccess().state==='signed-out'&&staffLoginMode==='login'&&
+    !document.activeElement?.matches('input,textarea,select')){
+    staffLoginMode='setup';render();
+  }
+});
 queuePortalSync();
 refreshFirmwareFeed();
 setInterval(refreshFirmwareFeed,15*60*1000);
