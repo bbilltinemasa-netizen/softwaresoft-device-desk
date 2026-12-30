@@ -6,7 +6,7 @@
   const node=(tag,text='',cls='')=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n};
   const formatDate=value=>{if(!value)return '—';const d=new Date(value);return Number.isNaN(d.getTime())?String(value):d.toLocaleString()};
   const money=(value,currency)=>{try{return new Intl.NumberFormat('en',{style:'currency',currency:currency||'XAF',maximumFractionDigits:['XAF','XOF','NGN'].includes(currency||'XAF')?0:2}).format(Number(value)||0)}catch{return String(value||0)+' '+(currency||'XAF')}};
-  const statusName=status=>({'Received':'Device received','Diagnosing':'Being diagnosed','Awaiting parts':'Waiting for parts','In repair':'Service in progress','Pending':'Pending','Ready':'Completed · ready for collection','Collected':'Device handed back','Not available':'Service declined / unavailable','Cancelled':'Job cancelled'})[status]||status||'Received';
+  const statusName=status=>({'Received':'Device received · awaiting service acceptance','Diagnosing':'Being diagnosed','Awaiting parts':'Waiting for parts','In repair':'Service accepted · repair in progress','Pending':'Pending','Ready':'Completed · ready for collection','Collected':'Device handed back','Not available':'Service declined / unavailable','Cancelled':'Job cancelled'})[status]||status||'Received';
   function progressSteps(job){
     const stage=status=>status==='Received'?0:status==='Diagnosing'?1:['Ready','Collected','Not available','Cancelled'].includes(status)?3:2;
     const current=stage(job.status),seen=new Set((job.statusHistory||[]).map(event=>stage(event.status)));
@@ -27,7 +27,7 @@
     const now=state.snapshotAt?Date.parse(state.snapshotAt):Date.now(),started=Date.parse(job.processingStartedAt||''),target=(Number(job.serviceDurationMinutes)||0)*60000;
     let end=now;if(!active){const history=Array.isArray(job.statusHistory)?job.statusHistory:[],finished=['Ready','Collected','Not available','Cancelled'];let i=history.length-1;while(i>=0&&finished.includes(history[i].status))i--;end=Date.parse(history[i+1]?.at||'')}
     const elapsed=Number.isFinite(started)&&Number.isFinite(end)&&end>=started?end-started:null,percent=target&&elapsed!==null?Math.min(100,Math.round(elapsed/target*100)):0,late=Boolean(active&&target&&elapsed!==null&&elapsed>=target),warning=Boolean(active&&target&&elapsed!==null&&elapsed>=target*.75&&!late);
-    const signature=JSON.stringify([job.status,job.statusHistory,job.clientUpdates,job.outcomes,job.clientViewEnabled,viewCount]);if(signature===lastSignature&&root.children.length)return;lastSignature=signature;timerPaint=null;
+    const signature=JSON.stringify([job,viewCount]);if(signature===lastSignature&&root.children.length)return;lastSignature=signature;timerPaint=null;
     const frag=document.createDocumentFragment(),hero=node('section',undefined,'client-hero');hero.append(node('p',state.snapshotAt?'DEVICE PROGRESS SNAPSHOT':'PRIVATE DEVICE UPDATE','eyebrow'),node('h1',job.model||'Your device'),node('p',job.serviceType&&job.serviceType!=='Other / custom service'?job.serviceType+' · '+(job.issue||''):job.issue||'Service in progress'),node('span',statusName(job.status),'status-pill'));frag.append(hero);
     frag.append(progressSteps(job));
     if(state.snapshotAt){const notice=node('section',undefined,'notice-card');notice.append(node('strong','Shared progress snapshot'),node('span','Status as of '+formatDate(state.snapshotAt)+'. Ask the service desk for a new link for later updates.'));frag.append(notice)}
@@ -60,22 +60,22 @@
     const updates=node('section',undefined,'client-card wide');updates.append(node('h2','Messages for you'));const list=node('div',undefined,'messages');if(messages.length){for(const message of messages){const item=node('article',undefined,'message-item');item.append(node('strong',message.label),node('small',formatDate(message.at)),node('p',message.message));list.append(item)}}else list.append(node('p','There are no messages yet.','empty'));updates.append(list);grid.append(updates);frag.append(grid);root.replaceChildren(frag);
   }
   function renderLocal(){let state;try{state=JSON.parse(localStorage.getItem(key)||'null')}catch{showUnavailable('The local Device Desk data could not be read.');return}if(!jobId||!state||!Array.isArray(state.jobs)){showUnavailable('This client link is not connected to a saved job.');return}const job=state.jobs.find(j=>j.id===jobId);if(!job){showUnavailable('This device record is not saved in this browser.');return}if(job.clientViewEnabled!==true){root.replaceChildren();const card=node('section',undefined,'client-hero');card.append(node('p','ACCESS PAUSED','eyebrow'),node('h1','Client view turned off'),node('p','The service desk has paused this device progress page. Contact the shop for an update.'));root.append(card);return}if(!counted){job.clientViewViews=(Number(job.clientViewViews)||0)+1;job.clientViewLastViewedAt=new Date().toISOString();try{localStorage.setItem(key,JSON.stringify(state));counted=true}catch{}}renderJob(job,state,job.clientViewViews||0)}
-  let remoteBusy=false;
+  let remoteBusy=false,viewRecorded=false,hasLiveView=false;
   function connectionLabel(label){const badge=document.getElementById('viewBadge');if(badge){const dot=node('i');badge.replaceChildren(dot,document.createTextNode(label))}}
   async function renderRemote(first=false){
     if(remoteBusy)return;
     if(!config.endpoint||!config.publishableKey){showUnavailable('The live client page is not configured yet.');return}
-    remoteBusy=true;
+    remoteBusy=true;const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
     try{
-      const request=token?{action:first?'view':'poll',token}:{action:first?'legacy-view':'legacy-poll',legacyId};
-      const response=await fetch(config.endpoint,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','apikey':config.publishableKey},body:JSON.stringify(request)});
+      const request=token?{action:viewRecorded?'poll':'view',token}:{action:viewRecorded?'legacy-poll':'legacy-view',legacyId};
+      const response=await fetch(config.endpoint,{method:'POST',cache:'no-store',signal:controller.signal,headers:{'Content-Type':'application/json','apikey':config.publishableKey},body:JSON.stringify(request)});
       let result={};try{result=await response.json()}catch{}
       if(!response.ok){showUnavailable(response.status===404?'This link is not connected yet. Ask the service desk to open Client tracking for your job and send the new link.':result.error||'This private client link could not be opened.');return}
-      connectionLabel('LIVE · AUTO REFRESH');
+      viewRecorded=true;hasLiveView=true;connectionLabel('LIVE · AUTO REFRESH');
       if(!result.enabled){renderJob({clientViewEnabled:false},{settings:{}},result.viewCount||0);return}
       if(!result.job){showUnavailable('This client link has no progress information yet.');return}
       renderJob(result.job,{settings:{currency:result.job.currency||result.job.receiptCurrency||'XAF'}},result.viewCount||0);
-    }catch{connectionLabel('RECONNECTING');if(!root.querySelector('.tracking-card'))showUnavailable('Could not connect to live updates. Check your connection and try again.')}finally{remoteBusy=false}
+    }catch{connectionLabel('RECONNECTING');if(!hasLiveView)showUnavailable('Could not connect to live updates. Check your connection and try again.')}finally{clearTimeout(timeout);remoteBusy=false}
   }
   function renderSnapshot(){try{
     const badge=document.getElementById('viewBadge');if(badge)badge.textContent='PROGRESS SNAPSHOT';
@@ -90,5 +90,5 @@
     renderJob(job,{settings:{currency:'XAF'},snapshotAt:now});
   }
   window.setInterval(()=>timerPaint?.(),1000);
-  if(fragment.has('demo')){renderDemo()}else if(snapshot){renderSnapshot()}else if(token||legacyId){renderRemote(true);window.setInterval(()=>{if(!document.hidden)renderRemote(false)},10000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)renderRemote(false)})}else{showUnavailable('This link is incomplete or was created for a local browser. Ask the service desk to send a new Client tracking link.')}
+  if(fragment.has('demo')){renderDemo()}else if(snapshot){renderSnapshot()}else if(token||legacyId){renderRemote(true);window.setInterval(()=>{if(!document.hidden)renderRemote(false)},10000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)renderRemote(false)});window.addEventListener('online',()=>renderRemote(false))}else{showUnavailable('This link is incomplete or was created for a local browser. Ask the service desk to send a new Client tracking link.')}
 })();
