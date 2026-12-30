@@ -5,10 +5,9 @@ existing staff cloud key becomes the main administrator. Claim this account
 on your own trusted device before inviting staff. Keep the existing key private.
 It is used for initial setup and administrator recovery.
 
-1. Open Device Desk and use **Main administrator email sign-in** to request
-   a link to your own email. Open it on the setup device. If the link does not
-   return to Device Desk, copy the original link from the email and use
-   **Verify link** in the same sign-in panel. Treat that link as a password.
+1. Open Device Desk and use **Administrator email sign-in** to request
+   a one-time link to your email. Tap the link in the same browser used to
+   open Device Desk. It returns you to the desk automatically. Keep the link private.
 2. Claim administrator access using the existing staff cloud key. The key
    saved on the setup browser can be used automatically. The first approved
    device uploads its local records when sync completes.

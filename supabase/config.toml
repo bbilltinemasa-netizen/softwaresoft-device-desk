@@ -6,3 +6,9 @@ verify_jwt = false
 
 [functions.staff-workspace]
 verify_jwt = true
+
+[auth]
+additional_redirect_urls = [
+  "https://bbilltinemasa-netizen.github.io/softwaresoft-device-desk/",
+  "https://bbilltinemasa-netizen.github.io/softwaresoft-device-desk/index.html"
+]

@@ -101,10 +101,14 @@
     async function authRequest(url, body, accessToken) {
       const headers = { 'Content-Type': 'application/json', apikey: options.config.publishableKey };
       if (accessToken) headers.Authorization = 'Bearer ' + accessToken;
-      const response = await fetch(url, { method: 'POST', cache: 'no-store', headers, body: JSON.stringify(body) });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw Error(data.msg || data.error_description || data.message || 'Sign-in request failed.');
-      return data;
+      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
+      try{
+        const response = await fetch(url, { method: 'POST', cache: 'no-store', headers, signal:controller.signal, body: JSON.stringify(body) });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw Error(data.msg || data.error_description || data.message || 'Sign-in request failed.');
+        return data;
+      }catch(error){if(error.name==='AbortError')throw Error('Connection timed out. Try again.');throw error}
+      finally{clearTimeout(timeout)}
     }
     async function accessToken() {
       if (!session?.access_token) return '';
@@ -120,7 +124,7 @@
     }
     async function signIn(email) {
       const url = authUrl('otp');
-      url.searchParams.set('redirect_to', location.origin + location.pathname);
+      url.searchParams.set('redirect_to', 'https://bbilltinemasa-netizen.github.io/softwaresoft-device-desk/');
       await authRequest(url, { email, create_user: true });
     }
     async function signInPassword(username, password) {

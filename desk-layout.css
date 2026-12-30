@@ -84,7 +84,13 @@ body.admin-locked .shell{margin-left:0}
   .desk-topbar .workspace-status{max-width:110px;white-space:normal;line-height:1.15;padding:5px 7px;font-size:10px}
   .desk-topbar #crumb{display:none}
 }
-.staff-access-card{max-width:520px;margin:24px auto;display:grid;gap:14px}
+.staff-access-card{max-width:410px;margin:clamp(20px,7vh,80px) auto;display:grid;gap:14px;padding:clamp(20px,5vw,32px)}
+.staff-access-brand{display:flex;align-items:center;gap:10px;color:var(--green);font-size:15px}
+.staff-access-brand img{width:32px;height:36px;object-fit:contain}
+.staff-access-card h1,.staff-access-card p{margin:0}
+.staff-access-card .staff-access-message:empty{display:none}
+.staff-access-message{color:var(--muted);font-size:13px}
+.staff-access-card form button{width:100%}
 .staff-access-card form,.permission-list{display:grid;gap:10px}
 .staff-access-card details{border-top:1px solid var(--line);padding-top:12px}
 .staff-access-card summary{cursor:pointer}

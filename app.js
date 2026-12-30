@@ -1575,58 +1575,72 @@ $('restoreInput').onchange=async e=>{
     state={...imported,settings:{...imported.settings,theme:imported.settings.theme||'dark'},promos:imported.promos||[]};applyTheme();const saved=save();render();if(saved)toast('Backup restored');
   }catch{toast('Could not restore this file. Select a Device Desk JSON backup.')}
 };
+let staffLoginMode='login',staffEmailSent='';
 function staffAccessView(){
   const access=workspaceSync?.getAccess()||{state:'checking'};
-  const card=el('section',{class:'panel staff-access-card'},el('div',{class:'eyebrow'},'Device Desk staff access'));
-  const message=el('p',{class:'muted',role:'status'});
-  const deviceName=()=>el('input',{required:true,maxLength:80,value:(navigator.platform||'Staff device').slice(0,80),placeholder:'Name this device'});
-  const run=async (button,action)=>{button.disabled=true;message.textContent='Working…';try{await action();if(message.textContent==='Working…')message.textContent='Done.'}catch(error){message.textContent=error.message||'Request failed.'}finally{button.disabled=false}};
-  if(access.state==='checking'){card.append(el('h1',{},'Checking staff access…'));return card}
+  const card=el('section',{class:'panel staff-access-card'},
+    el('div',{class:'staff-access-brand'},el('img',{src:'brand-mark.svg',alt:''}),el('strong',{},'softwaresoft Device Desk')));
+  const message=el('p',{class:'staff-access-message',role:'status'});
+  const deviceName=()=>((navigator.platform||'Staff device')+' · '+(navigator.userAgent.includes('Edg/')?'Edge':navigator.userAgent.includes('Chrome/')?'Chrome':navigator.userAgent.includes('Safari/')?'Safari':'Browser')).slice(0,80);
+  const run=async(button,action)=>{
+    button.disabled=true;message.textContent='Working…';
+    try{await action();if(message.textContent==='Working…')message.textContent=''}
+    catch(error){message.textContent=/invalid login credentials/i.test(error.message)?'Check your username and password.':error.message||'Please try again.'}
+    finally{button.disabled=false}
+  };
+  const changeMode=mode=>{staffLoginMode=mode;render()};
+  if(access.state==='checking'){card.append(el('h1',{},'Checking access…'));return card}
   if(access.state==='signed-out'){
-    const user=el('input',{required:true,autocomplete:'username',placeholder:'Username or administrator email'});
-    const password=el('input',{type:'password',required:true,autocomplete:'current-password'});
-    const login=el('form',{},el('h1',{},'Staff sign in'),el('div',{class:'field'},el('label',{},'Username or administrator email',user)),
+    if(staffLoginMode==='sent'){
+      card.append(el('h1',{},'Check your email'),
+        el('p',{class:'muted'},'Open the sign-in email sent to '+staffEmailSent+' and tap its link. Open it in this browser.'),
+        btn('Use another email',()=>changeMode('email'),'subtle'),btn('Back to sign in',()=>changeMode('login'),'ghost'));
+      return card;
+    }
+    if(staffLoginMode==='email'){
+      const email=el('input',{type:'email',required:true,autocomplete:'email',placeholder:'you@example.com',value:staffEmailSent});
+      const form=el('form',{},el('div',{class:'field'},el('label',{},'Your administrator email',email)),el('button',{type:'submit'},'Send sign-in link'));
+      form.onsubmit=e=>{e.preventDefault();run(form.querySelector('button'),async()=>{
+        const address=email.value.trim();await workspaceSync.signIn(address);staffEmailSent=address;changeMode('sent');
+      })};
+      card.append(el('h1',{},'Administrator sign-in'),el('p',{class:'muted'},'We will email you a one-time sign-in link.'),form,message,btn('Back to sign in',()=>changeMode('login'),'ghost'));
+      return card;
+    }
+    const user=el('input',{required:true,autocomplete:'username',placeholder:'Username or email'});
+    const password=el('input',{type:'password',required:true,autocomplete:'current-password',placeholder:'Password'});
+    const form=el('form',{},el('div',{class:'field'},el('label',{},'Username or email',user)),
       el('div',{class:'field'},el('label',{},'Password',password)),el('button',{type:'submit'},'Sign in'));
-    login.onsubmit=e=>{e.preventDefault();run(login.querySelector('button'),async()=>{await workspaceSync.signInPassword(user.value,password.value);password.value='';workspaceSync.schedule()})};
-    const email=el('input',{type:'email',required:true,autocomplete:'email',placeholder:'Administrator email'});
-    const link=el('form',{},el('div',{class:'field'},el('label',{},'Administrator email',email)),el('button',{type:'submit'},'Email sign-in link'));
-    link.onsubmit=e=>{e.preventDefault();run(link.querySelector('button'),async()=>{await workspaceSync.signIn(email.value.trim());message.textContent='Open the link sent to your email on this device.'})};
-    const pastedLink=el('input',{type:'password',required:true,autocomplete:'off',placeholder:'Paste the sign-in link from your email'});
-    const verify=el('form',{},el('div',{class:'field'},el('label',{},'Sign-in link',pastedLink)),el('button',{type:'submit'},'Verify link'));
-    verify.onsubmit=e=>{e.preventDefault();run(verify.querySelector('button'),async()=>{await workspaceSync.verifyEmailLink(pastedLink.value);pastedLink.value='';workspaceSync.schedule()})};
-    card.append(el('p',{class:'muted'},'Sign in with the login created by the main administrator.'),login,
-      el('details',{},el('summary',{},'Main administrator email sign-in'),link,verify),message);
-    return card;
+    form.onsubmit=e=>{e.preventDefault();run(form.querySelector('button'),async()=>{await workspaceSync.signInPassword(user.value,password.value);password.value='';staffLoginMode='login';workspaceSync.schedule()})};
+    card.append(el('h1',{},'Sign in'),form,message,btn('Administrator email sign-in',()=>changeMode('email'),'ghost'));return card;
   }
   if(access.state==='access-error'){
-    card.append(el('h1',{},'Could not verify access'),el('p',{class:'notice'},access.detail||'Check the internet connection.'),
-      btn('Try again',()=>workspaceSync.checkAccess(),'subtle'),btn('Sign out',staffSignOut,'ghost'));return card;
+    card.append(el('h1',{},'Could not verify access'),el('p',{class:'muted'},'Check your internet connection and try again.'),
+      btn('Try again',()=>workspaceSync.checkAccess().then(()=>workspaceSync.schedule()),'subtle'),btn('Sign out',staffSignOut,'ghost'));return card;
   }
   if(access.state==='unregistered'&&!access.ownerExists){
-    const name=deviceName(),key=el('input',{type:'password',autocomplete:'off',placeholder:portalAdminKey?'Existing key saved on this browser':'Existing staff cloud key'});
-    const form=el('form',{},el('h1',{},'Set up the main administrator'),
-      el('p',{class:'notice'},'Claim this account as the main administrator. Use the existing staff cloud key from your setup PC.'),
-      el('div',{class:'field'},el('label',{},'Device name',name)),el('div',{class:'field'},el('label',{},'Staff cloud key',key)),message,el('button',{type:'submit'},'Claim administrator access'));
-    form.onsubmit=e=>{e.preventDefault();run(form.querySelector('button'),()=>workspaceSync.claimOwner(key.value.trim()||portalAdminKey,name.value))};
-    card.append(form,btn('Sign out',staffSignOut,'ghost'));return card;
+    const key=el('input',{type:'password',required:!portalAdminKey,autocomplete:'off',placeholder:'Existing staff cloud key'});
+    const form=el('form',{},...(!portalAdminKey?[el('div',{class:'field'},el('label',{},'Setup key',key)),el('p',{class:'muted'},'Copy the existing staff cloud key from your setup PC.')]:[]),
+      el('button',{type:'submit'},'Finish administrator setup'));
+    form.onsubmit=e=>{e.preventDefault();run(form.querySelector('button'),()=>workspaceSync.claimOwner(key.value.trim()||portalAdminKey,deviceName()))};
+    card.append(el('h1',{},'Finish administrator setup'),form,message,btn('Sign out',staffSignOut,'ghost'));return card;
   }
   if(access.state==='unregistered'){
-    card.append(el('h1',{},'Staff login not registered'),el('p',{class:'notice'},'Ask the main administrator to create your username and password.'),btn('Sign out',staffSignOut,'ghost'));return card;
+    card.append(el('h1',{},'Staff login not registered'),el('p',{class:'muted'},'Ask the main administrator for a staff username and password.'),btn('Sign out',staffSignOut,'ghost'));return card;
   }
   if(access.state==='pending'&&access.expiresAt&&Date.parse(access.expiresAt)>Date.now()){
-    card.append(el('h1',{},'Waiting for administrator approval'),el('p',{class:'muted'},'Give this one-time code to the main administrator. The desk checks for approval automatically.'),
+    card.append(el('h1',{},'Approve this device'),el('p',{class:'muted'},'Give this code to the main administrator. Approval is checked automatically.'),
       el('strong',{class:'device-approval-code'},access.code),btn('Check approval',()=>workspaceSync.checkAccess().then(()=>workspaceSync.schedule()),'subtle'),
       btn('Sign out',staffSignOut,'ghost'));return card;
   }
-  const name=deviceName(),request=el('form',{},el('div',{class:'field'},el('label',{},'Device name',name)),el('button',{type:'submit'},'Request approval'));
-  request.onsubmit=e=>{e.preventDefault();run(request.querySelector('button'),()=>workspaceSync.requestDevice(name.value))};
+  const request=el('form',{},el('button',{type:'submit'},'Request approval code'));
+  request.onsubmit=e=>{e.preventDefault();run(request.querySelector('button'),()=>workspaceSync.requestDevice(deviceName()))};
   card.append(el('h1',{},access.state==='revoked'?'Device access revoked':'Approve this device'),
-    el('p',{class:'muted'},'Request a one-time code for the main administrator to approve.'),request,message);
+    el('p',{class:'muted'},'Request a code for the main administrator to approve.'),request,message);
   if(access.role==='owner'){
-    const key=el('input',{type:'password',autocomplete:'off',placeholder:portalAdminKey?'Existing key saved on this browser':'Staff cloud key'});
-    const recovery=el('form',{},el('div',{class:'field'},el('label',{},'Administrator recovery key',key)),el('button',{type:'submit'},'Recover administrator device'));
-    recovery.onsubmit=e=>{e.preventDefault();run(recovery.querySelector('button'),()=>workspaceSync.recoverOwner(key.value.trim()||portalAdminKey,name.value))};
-    card.append(el('details',{},el('summary',{},'Recover main administrator access'),recovery));
+    const key=el('input',{type:'password',autocomplete:'off',placeholder:'Staff cloud key'});
+    const recovery=el('form',{},...(!portalAdminKey?[el('div',{class:'field'},el('label',{},'Setup key',key))]:[]),el('button',{type:'submit'},'Recover access'));
+    recovery.onsubmit=e=>{e.preventDefault();run(recovery.querySelector('button'),()=>workspaceSync.recoverOwner(key.value.trim()||portalAdminKey,deviceName()))};
+    card.append(el('details',{},el('summary',{},'Administrator recovery'),recovery));
   }
   card.append(btn('Sign out',staffSignOut,'ghost'));return card;
 }
