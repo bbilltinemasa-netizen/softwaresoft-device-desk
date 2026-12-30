@@ -1476,6 +1476,34 @@ function staffPasswordForm(){
     try{await workspaceSync.setPassword(password.value);closeModal();toast('Password updated')}catch(err){error.textContent=err.message}};
   openModal('Set your sign-in password',form);
 }
+function adminLoginForm(){
+  const access=workspaceSync.getAccess();
+  if(access.role!=='owner')return;
+  const username=el('input',{required:true,minLength:3,maxLength:40,autocomplete:'username',value:access.username||''});
+  const current=el('input',{type:'password',required:true,autocomplete:'current-password'});
+  const password=el('input',{type:'password',minLength:12,maxLength:128,autocomplete:'new-password'});
+  const confirmPassword=el('input',{type:'password',minLength:12,maxLength:128,autocomplete:'new-password'});
+  const error=el('p',{class:'muted',role:'status'}),submit=el('button',{type:'submit'},'Save login');
+  const form=el('form',{},el('div',{class:'field'},el('label',{},'Username',username)),
+    el('div',{class:'field'},el('label',{},'Current password',current)),
+    el('div',{class:'field'},el('label',{},'New password (optional)',password)),
+    el('div',{class:'field'},el('label',{},'Confirm new password',confirmPassword)),
+    el('p',{class:'muted'},'Use 12–128 characters for a new password. Leave both new password fields empty to change only your username.'),
+    error,el('div',{class:'form-actions'},submit));
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    if(password.value!==confirmPassword.value){error.textContent='New passwords do not match.';return}
+    const name=username.value.trim().toLowerCase();
+    if(!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(name)){error.textContent='Use 3–40 letters, numbers, dots, underscores or hyphens.';return}
+    submit.disabled=true;error.textContent='Saving…';
+    try{
+      await workspaceSync.updateAdminLogin({username:name,currentPassword:current.value,newPassword:password.value});
+      current.value=password.value=confirmPassword.value='';closeModal();toast('Administrator login updated');
+    }catch(err){error.textContent=err.message||'Could not update login.'}
+    finally{submit.disabled=false}
+  };
+  openModal('Change administrator login',form);
+}
 function resetStaffPasswordForm(member){
   const password=el('input',{type:'password',autocomplete:'new-password',minLength:12,maxLength:128,required:true});
   const again=el('input',{type:'password',autocomplete:'new-password',minLength:12,maxLength:128,required:true});
@@ -1530,7 +1558,7 @@ function staffSettingsPanel(){
   return panel('Staff access',el('div',{},el('p',{class:'lead'},owner?'Main administrator':'Approved staff device'),
     el('p',{class:'muted'},owner?'Create staff logins, approve device codes and assign permissions.':'Your available actions are controlled by the main administrator.'),
     el('div',{class:'form-actions'},owner?btn('Manage staff and devices',staffAccessManager,'subtle'):null,
-      btn('Set my sign-in password',staffPasswordForm,'ghost'))));
+      owner?btn('Change my username and password',adminLoginForm,'ghost'):btn('Set my sign-in password',staffPasswordForm,'ghost'))));
 }
 function clientPortalSettingsPanel(){
   const key=el('input',{type:'password',autocomplete:'new-password',value:portalAdminKey,placeholder:'Paste the same staff key saved in Supabase'}),error=el('p',{class:'muted',role:'alert'});

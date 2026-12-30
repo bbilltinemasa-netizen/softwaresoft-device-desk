@@ -230,6 +230,11 @@
     async function staffAction(action, values = {}) {
       return request({ ...values, action });
     }
+    async function updateAdminLogin(values) {
+      const result=await staffAction('update-admin-login',values);
+      await checkAccess();
+      return result;
+    }
     async function claimOwner(adminKey, deviceName) {
       await request({ action: 'claim-owner', adminKey, deviceName }); await checkAccess(); schedule();
     }
@@ -347,7 +352,7 @@
       document.addEventListener('visibilitychange', () => { if (!document.hidden) schedule(); });
       document.addEventListener('focusout', () => { if (status.state === 'waiting') schedule(); });
     }
-    return { start, schedule, sync, signIn, signInPassword, setupAdministrator, getSetupStatus, verifyEmailLink, signOut, clearSyncedCache, checkAccess, staffAction, claimOwner, recoverOwner, setPassword, requestDevice, can, canChange,
+    return { start, schedule, sync, signIn, signInPassword, setupAdministrator, getSetupStatus, verifyEmailLink, signOut, clearSyncedCache, checkAccess, staffAction, updateAdminLogin, claimOwner, recoverOwner, setPassword, requestDevice, can, canChange,
       getAccess: () => access, isSignedIn: () => Boolean(session?.access_token), getStatus: () => status, getConflicts: () => conflicts };
   }
   const api = { snapshot, equivalent, merge, empty, create };

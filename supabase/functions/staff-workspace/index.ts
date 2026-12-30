@@ -119,6 +119,38 @@ Deno.serve(async req => {
   if(!device||device.status!=='approved')return json({error:'Administrator approval is required for this device.'},403);
   const owner=member.role==='owner', grants=owner?permissions:device.permissions||[];
   const can=(p:string)=>owner||grants.includes(p);
+  if(input.action==='update-admin-login'){
+    if(!owner)return json({error:'Main administrator permission required.'},403);
+    const current=typeof input.currentPassword==='string'?input.currentPassword:'';
+    const password=typeof input.newPassword==='string'?input.newPassword:'';
+    const username=str(input.username,40).toLowerCase();
+    if(!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(username)||current.length>128||
+      (password&&(password.length<12||password.length>128)))
+      return json({error:'Use a 3–40 character username and a password of 12–128 characters.'},400);
+    if(username===member.username&&!password)return json({error:'Enter a new username or password.'},400);
+    if(auth.user.email!==member.username+'@staff.device-desk.invalid')
+      return json({error:'This account uses email sign-in. Contact support to change its username.'},409);
+    const anon=Deno.env.get('SUPABASE_ANON_KEY');
+    if(!anon)return json({error:'Password verification is unavailable.'},503);
+    const verifier=createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:false}});
+    const {data:verified,error:verifyError}=await verifier.auth.signInWithPassword({email:auth.user.email,password:current});
+    if(verifyError||verified.user?.id!==userId)return json({error:'Current password is incorrect.'},403);
+    await verifier.auth.signOut({scope:'local'}).catch(()=>{});
+    const oldUsername=member.username,renaming=username!==oldUsername;
+    if(renaming){
+      const {data:changed,error}=await db.from('staff_members').update({username}).eq('user_id',userId).eq('username',oldUsername).select('user_id').maybeSingle();
+      if(error||!changed)return json({error:'That username is unavailable. Choose another.'},409);
+    }
+    const changes: {email?:string,email_confirm?:boolean,password?:string}={};
+    if(renaming){changes.email=username+'@staff.device-desk.invalid';changes.email_confirm=true}
+    if(password)changes.password=password;
+    const {error:updateError}=await db.auth.admin.updateUserById(userId,changes);
+    if(updateError){
+      if(renaming)await db.from('staff_members').update({username:oldUsername}).eq('user_id',userId).eq('username',username);
+      return json({error:'Could not update the login. Check that the username is available and try again.'},409);
+    }
+    return json({ok:true,username});
+  }
   if(input.action==='list-access'){
     if(!owner)return json({error:'Main administrator permission required.'},403);
     const {data:members,error:merr}=await db.from('staff_members').select('user_id,username,role');
