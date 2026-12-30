@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="style.css?v=20261229-3">
   <link rel="stylesheet" href="desk-layout.css?v=49">
   <link rel="stylesheet" href="glass.css?v=50">
-  <link rel="stylesheet" href="promotions.css?v=58">
+  <link rel="stylesheet" href="promotions.css?v=59">
   <script>
     (()=>{const root=document.documentElement;const fit=()=>{const width=Math.max(1,window.innerWidth||root.clientWidth||360),height=Math.round(window.visualViewport?.height||window.innerHeight||640);root.dataset.screen=width<600?'phone':width<980?'tablet':'desktop';root.style.setProperty('--app-vw',width+'px');root.style.setProperty('--app-vh',height+'px')};fit();window.addEventListener('resize',fit,{passive:true});window.visualViewport?.addEventListener('resize',fit,{passive:true});window.addEventListener('orientationchange',()=>setTimeout(fit,120),{passive:true})})();
   </script>
@@ -52,7 +52,7 @@
   <script src="portal-config.js?v=20261229-1"></script>
   <script src="promotions-ui.js?v=55"></script>
   <script src="promo-motion.js?v=57"></script>
-  <script src="app.js?v=20261229-18"></script>
+  <script src="app.js?v=20261229-19"></script>
   <script>requestAnimationFrame(()=>setTimeout(()=>{const splash=document.getElementById('appSplash');if(!splash)return;splash.classList.add('splash-exit');setTimeout(()=>splash.remove(),360)},760));</script>
   <script>if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(()=>{}));</script>
 </body>

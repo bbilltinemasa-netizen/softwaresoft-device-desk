@@ -974,7 +974,7 @@ function promotionOptions(p,onChange){
 function promoImageLink(value){
   let url;try{url=new URL(value.trim())}catch{throw Error('Paste a full HTTPS image address.')}
   for(let i=0;i<2;i++){
-    if(!/^(www\.)?google\.(com|co\.uk|cm|fr|de|ca|co\.in)$/i.test(url.hostname))break;
+    if(!/^(www\.)?google\.(com|co\.uk|cm|fr|de|ca|co\.in|com\.au|co\.za|ng)$/i.test(url.hostname))break;
     const nested=url.searchParams.get('imgurl')||url.searchParams.get('url');if(!nested)break;
     try{url=new URL(nested)}catch{throw Error('Copy the image address from the Google result.')}
   }
@@ -996,23 +996,26 @@ async function normalizeLinkedPromoImage(blob){
 async function importPromoImageLink(value){
   const url=promoImageLink(value),limit=6*1024*1024;let blob;
   try{
+    if(/^(share\.google|images\.app\.goo\.gl)$/i.test(new URL(url).hostname))throw Error('Resolve Google share link');
     const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(10000)});
-    const type=(response.headers.get('content-type')||'').split(';')[0].toLowerCase();
+    const rawType=(response.headers.get('content-type')||'').split(';')[0].trim().toLowerCase(),type=['image/jpg','image/pjpeg'].includes(rawType)?'image/jpeg':rawType;
     if(!response.ok||!/^image\/(jpeg|png|webp|avif|gif)$/.test(type)||!response.body||Number(response.headers.get('content-length')||0)>limit)throw Error('Image unavailable');
     const reader=response.body.getReader(),parts=[];let size=0;
     while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw Error('Image too large')}parts.push(value)}
     blob=new Blob(parts,{type});
   }catch{
-    if(!portalAdminKey)throw Error('This site blocks direct importing. Save the staff sync key in Settings or upload the image.');
+    if(!portalAdminKey)throw Error('Google or this site requires the import service. Save the staff cloud sync key in Settings, or upload the image.');
     const result=await promotionRequest({action:'import-image',adminKey:portalAdminKey,url});
     if(!result.image)throw Error('The image could not be imported. Upload it instead.');
-    const response=await fetch(result.image);blob=await response.blob();
+    const match=/^data:(image\/(?:jpeg|png|webp|avif|gif));base64,([A-Za-z0-9+/]+=*)$/.exec(result.image);
+    if(!match)throw Error('The import service returned an unsupported image.');
+    const binary=atob(match[2]),bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));blob=new Blob([bytes],{type:match[1]});
   }
   return normalizeLinkedPromoImage(blob);
 }
 function promoForm(existing){
   const p=existing||{title:'',device:'',description:'',cta:'MESSAGE US ON WHATSAPP',imageUrl:'',imageData:'',layout:'signature',palette:'emerald',design:'emerald-signature'};
-  let selected=p.imageData||p.imageUrl||'',imageCredit=p.imageCredit||'',selectedModel=p.device||'';let imageBusy=false;
+  let selected=p.imageData||p.imageUrl||'',imageCredit=p.imageCredit||'',selectedModel=p.device||'',imageSource='manual',importedLink='';let imageBusy=false;
   const title=el('input',{value:p.title,placeholder:'e.g. FRP service now available',maxlength:80}),device=el('input',{value:p.device,placeholder:'Search any brand or model',list:'promo-device-options',maxlength:90});
   const suggestions=el('datalist',{id:'promo-device-options'});const desc=el('textarea',{placeholder:'Add a short description for your clients',maxlength:240});desc.value=p.description||'';
   const cta=el('input',{value:p.cta||'MESSAGE US ON WHATSAPP',maxlength:48});
@@ -1030,16 +1033,23 @@ function promoForm(existing){
     preview.replaceChildren(canvas);playButton.disabled=false;restartButton.disabled=false;
     stopMotion=PromoMotion.preview(canvas,data,selected,{status:(message,playing)=>{previewStatus.textContent=message;playButton.textContent=playing?'Pause':'Play'},
       error:()=>{preview.replaceChildren(PromoDesign.card({...data,image:selected},false));previewStatus.textContent='Motion could not play in this browser. Showing a still preview.';playButton.disabled=true;restartButton.disabled=true}})}
-  [title,device,desc,cta].forEach(x=>x.addEventListener('input',()=>{if(x===device){updateSuggestions();if(selected&&device.value.trim()!==selectedModel){selected='';imageCredit=''}}drawPreview()}));designSelect.addEventListener('change',drawPreview);
-  imageInput.onchange=async()=>{const f=imageInput.files?.[0];if(!f)return;imageBusy=true;error.textContent='Loading image…';try{if(!f.type.startsWith('image/')||f.size>12*1024*1024)throw Error('Choose an image under 12 MB.');selected=await resizePhoto(f);selectedModel=device.value.trim();imageCredit='';error.textContent='Uploaded image selected.';drawPreview()}catch(e){error.textContent=e.message||'Could not read the image.'}finally{imageBusy=false;imageInput.value=''}};
-  const importLinkButton=btn('Import image link',async()=>{
-    if(imageBusy)return;const value=imageLink.value,model=device.value.trim();imageBusy=true;importLinkButton.disabled=true;error.textContent='Importing image…';
-    try{const url=promoImageLink(value),image=await importPromoImageLink(url);if(device.value.trim()!==model||imageLink.value!==value){error.textContent='Image link or model changed. Import again.';return}
-      selected=image;selectedModel=model;imageCredit='Image source: '+new URL(url).hostname;error.textContent='Image imported and shown in the live preview.';drawPreview();
-      previewWrap.scrollIntoView({block:'nearest',behavior:'smooth'});
-    }catch(e){error.textContent=e.message||'Could not import this image. Try uploading it.'}finally{imageBusy=false;importLinkButton.disabled=false}
-  },'subtle');
-  function chooseImage(url,name,credit){selected=url;selectedModel=device.value.trim();imageCredit=credit||name;error.textContent='Commons image selected. Credit will be included in the exported promo.';drawPreview()}
+  [title,device,desc,cta].forEach(x=>x.addEventListener('input',()=>{if(x===device){updateSuggestions();if(imageSource==='search'&&selected&&device.value.trim()!==selectedModel){selected='';imageCredit=''}}drawPreview()}));designSelect.addEventListener('change',drawPreview);
+  imageInput.onchange=async()=>{const f=imageInput.files?.[0];if(!f||imageBusy)return;imageBusy=true;error.textContent='Loading image…';try{if(!f.type.startsWith('image/')||f.size>12*1024*1024)throw Error('Choose an image under 12 MB.');selected=await resizePhoto(f);selectedModel=device.value.trim();imageSource='manual';imageCredit='';error.textContent='Uploaded image selected.';drawPreview()}catch(e){error.textContent=e.message||'Could not read the image.'}finally{imageBusy=false;imageInput.value=''}};
+  const linkStatus=el('p',{class:'promo-link-status',role:'status','aria-live':'polite'}),linkThumb=el('img',{class:'promo-link-thumb',alt:'Imported image preview',hidden:true});
+  const importLinkButton=btn('Import image link',importLink,'subtle');
+  async function importLink(){
+    if(imageBusy||!imageLink.value.trim())return false;const value=imageLink.value;imageBusy=true;importLinkButton.disabled=true;linkStatus.textContent='Importing image…';
+    try{const url=promoImageLink(value),image=await importPromoImageLink(url);if(imageLink.value!==value){linkStatus.textContent='Link changed. Import the new link.';return false}
+      selected=image;selectedModel=device.value.trim();imageSource='manual';importedLink=value;imageCredit='Image source: '+new URL(url).hostname;
+      linkThumb.src=image;linkThumb.hidden=false;linkStatus.textContent='Image imported. It will be used in the motion preview.';drawPreview();
+      previewWrap.scrollIntoView({block:'nearest',behavior:'smooth'});return true;
+    }catch(e){linkStatus.textContent=e.message||'Could not import this image. Try uploading it.';return false}
+    finally{imageBusy=false;importLinkButton.disabled=false}
+  }
+  imageLink.addEventListener('paste',()=>setTimeout(()=>importLink(),0));
+  imageLink.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();importLink()}});
+  imageLink.addEventListener('input',()=>{if(imageLink.value!==importedLink){linkStatus.textContent='';linkThumb.hidden=true}});
+  function chooseImage(url,name,credit){selected=url;selectedModel=device.value.trim();imageSource='manual';imageCredit=credit||name;error.textContent='Image selected. Credit will be included in the exported promo.';drawPreview()}
   function loadSearch(query=device.value){resultBox.replaceChildren(promoImageSearch(query,chooseImage))}
   async function findExact(){
     const model=device.value.trim();if(!model){error.textContent='Enter a specific phone model first.';return}
@@ -1047,15 +1057,16 @@ function promoForm(existing){
     try{const match=await findExactPromoImage(model);if(device.value.trim()!==model)return;
       if(match){selected=match.url;imageCredit=match.credit;error.textContent='Exact model photo selected from Wikimedia Commons.'}
       else{selected=promoIllustration(model);imageCredit='Original softwaresoft illustration · '+model;error.textContent='No licensed exact-model photo found. An illustration was selected.'}
-      selectedModel=model;drawPreview();
-    }catch{if(device.value.trim()===model){selected=promoIllustration(model);selectedModel=model;imageCredit='Original softwaresoft illustration · '+model;error.textContent='Photo search unavailable. An illustration was selected.';drawPreview()}}
+      selectedModel=model;imageSource='search';drawPreview();
+    }catch{if(device.value.trim()===model){selected=promoIllustration(model);selectedModel=model;imageSource='search';imageCredit='Original softwaresoft illustration · '+model;error.textContent='Photo search unavailable. An illustration was selected.';drawPreview()}}
     finally{imageBusy=false}
   }
   let generating=false;const generateButton=btn('✦ Generate design',generate,'generate-button');
   async function generate(){
     if(imageBusy||generating)return;generating=true;if(!title.value.trim()&&options.value.service)title.value=options.value.service+' now available';
     generateButton.disabled=true;generateButton.textContent='Matching colors and motion…';
-    try{const previous=JSON.stringify(options.value.appearance);let next;do{next=PromoDesign.generate()}while(JSON.stringify(next)===previous);
+    try{if(imageLink.value.trim()&&imageLink.value!==importedLink&&!await importLink())return;
+      const previous=JSON.stringify(options.value.appearance);let next;do{next=PromoDesign.generate()}while(JSON.stringify(next)===previous);
       options.setAppearance(next);drawPreview();previewWrap.scrollIntoView({block:'nearest',behavior:'auto'});
       if(device.value.trim()&&!selected)await findExact();const hue=await PromoDesign.imageHue(selected);
       if(hue!==null){options.setAppearance(PromoDesign.generate(hue));drawPreview()}
@@ -1074,7 +1085,7 @@ function promoForm(existing){
     el('div',{class:'field full'},el('label',{},'Button text',cta)),
     options.node,
     el('div',{class:'field full promo-image-control'},el('strong',{},'Device photos'),btn('Find exact model photo',findExact,'subtle'),btn('Browse model and brand photos',loadSearch,'ghost'),el('label',{},'Upload your own phone image',imageInput),
-      el('div',{class:'promo-link-import'},el('label',{class:'promo-link-label'},'Paste image link',imageLink),importLinkButton,el('small',{},'In Google Images, copy the image address. Use images you have permission to share.')),
+      el('div',{class:'promo-link-import'},el('label',{class:'promo-link-label'},'Paste image link',imageLink),importLinkButton,linkStatus,linkThumb,el('small',{},'Paste a Google image share link or direct image address. Use images you have permission to share.')),
       brandShortcuts,resultBox)),error,
     previewWrap,
     el('div',{class:'form-actions'},btn('Cancel',()=>{promoEditing=null;promoEditorOpen=false;render()},'ghost'),btn(existing?'Save changes':'Save promo',async()=>{

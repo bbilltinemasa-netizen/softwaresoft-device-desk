@@ -7,13 +7,26 @@ const imageHosts=['googleusercontent.com','gstatic.com','static.pub','wikimedia.
 function allowedImageUrl(value:string){
   try{const u=new URL(value),host=u.hostname.toLowerCase();return u.protocol==='https:'&&!u.username&&!u.password&&(!u.port||u.port==='443')&&imageHosts.some(h=>host===h||host.endsWith('.'+h))?u:null}catch{return null}
 }
+function googleLink(value:string){
+  try{const u=new URL(value);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&/^(share\.google|images\.app\.goo\.gl|(?:www\.)?google\.(?:com|co\.uk|cm|fr|de|ca|co\.in|com\.au|co\.za|ng))$/i.test(u.hostname)?u:null}catch{return null}
+}
 async function importImage(value:string){
-  let url=allowedImageUrl(value);if(!url)throw Error('This image host cannot be imported through the server. Try uploading the image.');
+  let nextUrl=value;
   const signal=AbortSignal.timeout(12000);
-  for(let i=0;i<4;i++){
+  for(let i=0;i<8;i++){
+    const google=googleLink(nextUrl);
+    if(google){
+      const target=google.searchParams.get('imgurl')||google.searchParams.get('url');
+      if(target){nextUrl=target;continue}
+      const redirect=await fetch(google,{redirect:'manual',signal,headers:{Accept:'text/html'}});
+      const location=redirect.headers.get('location');await redirect.body?.cancel();
+      if(redirect.status<300||redirect.status>=400||!location)throw Error('This Google link does not point to an image. Copy the image address from Google Images.');
+      nextUrl=new URL(location,google).href;continue;
+    }
+    const url=allowedImageUrl(nextUrl);if(!url)throw Error('This image host cannot be imported through the server. Copy the direct image address or upload the image.');
     const r=await fetch(url,{redirect:'manual',signal,headers:{Accept:'image/jpeg,image/png,image/webp,image/avif,image/gif'}});
-    if(r.status>=300&&r.status<400){const next=r.headers.get('location');await r.body?.cancel();url=next?allowedImageUrl(new URL(next,url).href):null;if(!url)throw Error('The image redirects to an unsupported host.');continue}
-    const type=(r.headers.get('content-type')||'').split(';')[0].toLowerCase();
+    if(r.status>=300&&r.status<400){const next=r.headers.get('location');await r.body?.cancel();if(!next)throw Error('The image redirect is invalid.');nextUrl=new URL(next,url).href;continue}
+    const rawType=(r.headers.get('content-type')||'').split(';')[0].trim().toLowerCase(),type=rawType==='image/jpg'||rawType==='image/pjpeg'?'image/jpeg':rawType;
     if(!r.ok||!/^image\/(jpeg|png|webp|avif|gif)$/.test(type)||!r.body){await r.body?.cancel();throw Error('The link did not return a supported image.')}
     const limit=6*1024*1024;if(Number(r.headers.get('content-length')||0)>limit){await r.body.cancel();throw Error('Image exceeds 6 MB.')}
     const reader=r.body.getReader(),parts:Uint8Array[]=[];let size=0;
