@@ -452,7 +452,7 @@ async function verifiedClientLink(j){
 }
 function clientConnectionError(error){
   openModal('Client tracking could not connect',el('div',{class:'share-panel'},el('p',{class:'notice'},error.message||'Could not verify the online client page.'),
-    el('p',{class:'muted'},'No tracking link was shared. Check the connection and the staff sync key in Settings, then try again.'),
+    el('p',{class:'muted'},'No tracking link was shared. In Settings, verify the staff cloud sync key using the existing key from your setup PC. Your administrator password is separate.'),
     el('div',{class:'form-actions'},btn('Settings',()=>{closeModal();navigate('Settings')},'ghost'),btn('Close',closeModal,'subtle'))));
 }
 async function openClientView(j){
@@ -1405,9 +1405,21 @@ function adminAccessPanel(){
 }
 function clientPortalSettingsPanel(){
   const key=el('input',{type:'password',autocomplete:'new-password',value:portalAdminKey,placeholder:'Paste the same staff key saved in Supabase'}),error=el('p',{class:'muted',role:'alert'});
-  const form=el('form',{},el('div',{class:'field'},el('label',{},'Staff cloud sync key',key)),el('p',{class:'muted'},'This staff-only key must match PORTAL_ADMIN_KEY in Supabase Edge Function secrets. The publishable project key is already configured and is public by design. Keep the staff key private; it stays in this browser and is not included in workspace backups.'),error,el('div',{class:'form-actions'},btn('Generate secure key',()=>{key.value=newPortalToken();key.type='text'},'ghost'),btn('Copy key',async()=>{try{await navigator.clipboard.writeText(key.value);toast('Sync key copied to clipboard')}catch{toast('Select and copy the key from the field')}} ,'ghost'),el('button',{type:'submit'},portalAdminKey?'Update staff sync key':'Save staff sync key')));
-  form.onsubmit=e=>{e.preventDefault();const value=key.value.trim();if(value.length<32){error.textContent='Use a randomly generated key with at least 32 characters.';return}try{localStorage.setItem(portalSecretKey,value);portalAdminKey=value;error.textContent='';queuePortalSync();toast('Cloud sync key saved on this browser')}catch{error.textContent='Could not save the key in this browser.'}};
-  return panel('Client progress links',el('div',{},el('p',{class:'lead'},'Private live links let clients view one device’s status, timer, messages and outcome from their own phone.'),el('p',{class:'muted'},'The cloud function and database must be deployed before these links are live. Add the same strong random staff key to Supabase as PORTAL_ADMIN_KEY and below. The app allows up to 10 active client views; turning one off frees a place.'),form));
+  const form=el('form',{},el('div',{class:'field'},el('label',{},'Staff cloud sync key',key)),el('p',{class:'muted'},'This staff-only key must match PORTAL_ADMIN_KEY in Supabase Edge Function secrets. The publishable project key is already configured and is public by design. Keep the staff key private; it stays in this browser and is not included in workspace backups.'),error,el('div',{class:'form-actions'},el('button',{type:'submit'},portalAdminKey?'Update staff sync key':'Save staff sync key')));
+  form.onsubmit=async e=>{
+    e.preventDefault();const value=key.value.trim(),submit=form.querySelector('[type=submit]');
+    if(value.length<32){error.textContent='Paste the existing staff cloud sync key.';return}
+    submit.disabled=true;error.textContent='Checking the staff key with the cloud…';
+    try{
+      // An incomplete sync request authenticates the key and is rejected before any data is written.
+      let validated=false;
+      try{await portalRequest({action:'sync',token:newPortalToken(),adminKey:value,enabled:null,payload:{}})}
+      catch(problem){if(problem.status===400&&problem.message==='Invalid portal data.')validated=true;else if(problem.status===401)throw Error('This staff key does not match the cloud. Use the existing key from the setup PC.');else throw problem}
+      if(!validated)throw Error('The cloud could not confirm this key.');
+      localStorage.setItem(portalSecretKey,value);portalAdminKey=value;error.textContent='Key verified. Enabled client views will sync shortly.';queuePortalSync();render();toast('Staff cloud key verified and saved');
+    }catch(problem){error.textContent=problem.message||'Could not verify or save the key.'}finally{submit.disabled=false}
+  };
+  return panel('Client progress links',el('div',{},el('p',{class:'lead'},'Private live links let clients view one device’s status, timer, messages and outcome from their own phone.'),el('p',{class:'muted'},'Paste the existing staff cloud sync key from your setup PC. Use the local Copy Device Desk Staff Key shortcut on that PC if needed. The desk checks the key before saving. The app allows up to 10 active client views; turning one off frees a place.'),form));
 }
 function settingsView(){
   const settingsForm=el('form',{},el('div',{class:'fields'},field('Business name','business',state.settings.business,'text',{required:true}),
