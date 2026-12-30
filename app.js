@@ -935,7 +935,8 @@ async function findExactPromoImage(model){
   const variants=['ultra','pro','plus','max','mini','lite','fe','se','fold','flip'];
   for(const query of ['"'+model.replace(/["()]/g,' ')+'"','"'+terms.join(' ')+'" smartphone']){
     const params=new URLSearchParams({action:'query',generator:'search',gsrsearch:'filetype:bitmap '+query,gsrnamespace:'6',gsrlimit:'30',prop:'imageinfo',iiprop:'url|extmetadata',iiurlwidth:'800',format:'json',origin:'*'});
-    const response=await fetch('https://commons.wikimedia.org/w/api.php?'+params);if(!response.ok)continue;
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),8000);let response;
+    try{response=await fetch('https://commons.wikimedia.org/w/api.php?'+params,{signal:controller.signal})}finally{clearTimeout(timeout)}if(!response.ok)continue;
     const pages=Object.values((await response.json()).query?.pages||{}),matches=[];
     for(const page of pages){const info=page.imageinfo?.[0];if(!info?.thumburl)continue;const name=clean(page.title.replace(/^File:/i,''));
       if(!(' '+name+' ').includes(' '+needle+' ')||/\b(case|cover|wallpaper|repair|teardown|logo|packaging)\b/.test(name))continue;
@@ -982,8 +983,14 @@ function promoForm(existing){
   let searchTimer;
   function updateSuggestions(){clearTimeout(searchTimer);searchTimer=setTimeout(()=>{const q=device.value.trim().toLowerCase();suggestions.replaceChildren(...(q?catalog.filter(x=>[x.brand,x.model,x.code].join(' ').toLowerCase().includes(q)).slice(0,12).map(x=>el('option',{value:x.brand+' '+x.model+(x.code?' ('+x.code+')':'')})):[]));},100)}
   let stopMotion=()=>{};
+  const previewStatus=el('p',{class:'promo-preview-status',role:'status','aria-live':'polite'},'Preparing preview…');
+  const playButton=btn('Pause',()=>{if(stopMotion.isPlaying?.())stopMotion.pause();else stopMotion.play?.()},'ghost');
+  const restartButton=btn('Replay',()=>stopMotion.restart?.(),'ghost');
   function drawPreview(){stopMotion();const canvas=el('canvas',{class:'promo-motion-preview',width:PromoMotion.W,height:PromoMotion.H,'aria-label':'Animated promotion preview'});
-    preview.replaceChildren(canvas);stopMotion=PromoMotion.preview(canvas,{...options.value,business:state.settings.business,title:title.value,device:device.value,description:desc.value},selected)}
+    const data={...options.value,business:state.settings.business,title:title.value,device:device.value,description:desc.value};
+    preview.replaceChildren(canvas);playButton.disabled=false;restartButton.disabled=false;
+    stopMotion=PromoMotion.preview(canvas,data,selected,{status:(message,playing)=>{previewStatus.textContent=message;playButton.textContent=playing?'Pause':'Play'},
+      error:()=>{preview.replaceChildren(PromoDesign.card({...data,image:selected},false));previewStatus.textContent='Motion could not play in this browser. Showing a still preview.';playButton.disabled=true;restartButton.disabled=true}})}
   [title,device,desc,cta].forEach(x=>x.addEventListener('input',()=>{if(x===device){updateSuggestions();if(selected&&device.value.trim()!==selectedModel){selected='';imageCredit=''}}drawPreview()}));designSelect.addEventListener('change',drawPreview);
   imageInput.onchange=async()=>{const f=imageInput.files?.[0];if(!f)return;imageBusy=true;error.textContent='Loading image…';try{if(!f.type.startsWith('image/')||f.size>12*1024*1024)throw Error('Choose an image under 12 MB.');selected=await resizePhoto(f);selectedModel=device.value.trim();imageCredit='';error.textContent='Uploaded image selected.';drawPreview()}catch(e){error.textContent=e.message||'Could not read the image.'}finally{imageBusy=false;imageInput.value=''}};
   function chooseImage(url,name,credit){selected=url;selectedModel=device.value.trim();imageCredit=credit||name;error.textContent='Commons image selected. Credit will be included in the exported promo.';drawPreview()}
@@ -998,16 +1005,21 @@ function promoForm(existing){
     }catch{if(device.value.trim()===model){selected=promoIllustration(model);selectedModel=model;imageCredit='Original softwaresoft illustration · '+model;error.textContent='Photo search unavailable. An illustration was selected.';drawPreview()}}
     finally{imageBusy=false}
   }
-  const generateButton=btn('✦ Generate design',generate,'generate-button');
+  let generating=false;const generateButton=btn('✦ Generate design',generate,'generate-button');
   async function generate(){
-    if(imageBusy)return;if(!title.value.trim()&&options.value.service)title.value=options.value.service+' now available';
+    if(imageBusy||generating)return;generating=true;if(!title.value.trim()&&options.value.service)title.value=options.value.service+' now available';
     generateButton.disabled=true;generateButton.textContent='Matching colors and motion…';
-    try{if(device.value.trim()&&!selected)await findExact();const hue=await PromoDesign.imageHue(selected),previous=JSON.stringify(options.value.appearance);let next;
-      do{next=PromoDesign.generate(hue)}while(JSON.stringify(next)===previous);options.setAppearance(next);drawPreview();
+    try{const previous=JSON.stringify(options.value.appearance);let next;do{next=PromoDesign.generate()}while(JSON.stringify(next)===previous);
+      options.setAppearance(next);drawPreview();previewWrap.scrollIntoView({block:'nearest',behavior:'auto'});
+      if(device.value.trim()&&!selected)await findExact();const hue=await PromoDesign.imageHue(selected);
+      if(hue!==null){options.setAppearance(PromoDesign.generate(hue));drawPreview()}
+      previewWrap.scrollIntoView({block:'nearest',behavior:window.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
       toast(hue===null?'Fresh motion design generated':'Motion design matched to the image colors');
-    }finally{generateButton.disabled=false;generateButton.textContent='✦ Generate design'}
+    }catch{previewStatus.textContent='Design is ready. Choose a photo to match its colors.'}finally{generating=false;generateButton.disabled=false;generateButton.textContent='✦ Generate design'}
   }
   const brandShortcuts=el('div',{class:'promo-brand-shortcuts'},...promoImageBrands.map(([label])=>btn(label,()=>loadSearch(label+' smartphone'),'ghost')));
+  const previewWrap=el('aside',{class:'promo-preview-wrap',id:'promotion-live-preview'},el('div',{class:'promo-preview-heading'},el('h3',{},'Live motion preview'),generateButton),preview,
+    el('div',{class:'promo-playback'},playButton,restartButton),previewStatus);
   drawPreview();
   const editor=el('div',{class:'promo-editor'},el('div',{class:'fields'},
     el('div',{class:'field'},el('label',{},'Offer headline',title)),
@@ -1016,7 +1028,7 @@ function promoForm(existing){
     el('div',{class:'field full'},el('label',{},'Button text',cta)),
     options.node,
     el('div',{class:'field full promo-image-control'},el('strong',{},'Device photos'),btn('Find exact model photo',findExact,'subtle'),btn('Browse model and brand photos',loadSearch,'ghost'),el('label',{},'Upload your own phone image',imageInput),brandShortcuts,resultBox)),error,
-    el('div',{class:'promo-preview-wrap'},el('div',{class:'promo-preview-heading'},el('h3',{},'Live motion preview'),generateButton),preview),
+    previewWrap,
     el('div',{class:'form-actions'},btn('Cancel',()=>{promoEditing=null;promoEditorOpen=false;render()},'ghost'),btn(existing?'Save changes':'Save promo',async()=>{
       if(imageBusy){error.textContent='Wait for the image to finish loading.';return}
       if(!title.value.trim()){error.textContent='Enter a service headline.';return}
@@ -1027,7 +1039,9 @@ function promoForm(existing){
       if(save()){promosLoaded=false;promoEditing=null;promoEditorOpen=false;render();toast('Promotion saved')}
       else state.promos=previous;
     })));
-  return editor;
+  const fields=editor.querySelector('.fields'),actions=editor.querySelector('.form-actions');
+  const formPane=el('div',{class:'promo-editor-fields'},fields,error,actions,el('div',{class:'promo-form-preview-actions'},btn('Generate & preview',generate,'generate-button'),btn('Show live preview',()=>previewWrap.scrollIntoView({block:'start',behavior:'smooth'}),'ghost')));
+  editor.replaceChildren(el('div',{class:'promo-editor-layout'},formPane,previewWrap));return editor;
 }
 function promoDownload(p){
   const finish=image=>{try{const canvas=promoCardCanvas(p,image),a=el('a',{href:canvas.toDataURL('image/png'),download:'softwaresoft-service-'+(p.device||'phone').replace(/[^a-z0-9]+/gi,'-').toLowerCase()+'.png'});document.body.append(a);a.click();a.remove()}catch{toast('Could not create the promo image. Try a different device image.')}};

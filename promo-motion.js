@@ -9,7 +9,8 @@ window.PromoMotion=(()=>{
     return new Promise((resolve,reject)=>{const img=new Image(),timer=setTimeout(()=>reject(Error('The product image took too long to load.')),12000);img.crossOrigin='anonymous';
       img.onload=()=>{clearTimeout(timer);resolve(img)};img.onerror=()=>{clearTimeout(timer);reject(Error('The product image could not be loaded. Upload the image or choose another photo.'))};img.src=src});
   }
-  function rounded(ctx,x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
+  function rounded(ctx,x,y,w,h,r){ctx.beginPath();if(typeof ctx.roundRect==='function'){ctx.roundRect(x,y,w,h,r);return}
+    r=Math.min(r,w/2,h/2);ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);ctx.lineTo(x+w,y+h-r);ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);ctx.lineTo(x+r,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-r);ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath()}
   function wrap(ctx,text,x,y,width,lineHeight,maxLines){
     const words=String(text||'').trim().split(/\s+/);let line='',lines=[];
     for(const word of words){const next=line?line+' '+word:word;if(line&&ctx.measureText(next).width>width){lines.push(line);line=word}else line=next}if(line)lines.push(line);
@@ -47,10 +48,21 @@ window.PromoMotion=(()=>{
     ctx.textAlign='center';ctx.fillStyle=accent;rounded(ctx,46,1124,628,70,35);ctx.fill();ctx.fillStyle='#10241a';ctx.font='700 22px Arial,sans-serif';ctx.fillText('CHECK SUPPORTED MODELS',W/2,1168,570);
     ctx.fillStyle='#d5e4da';ctx.font='400 16px Arial,sans-serif';ctx.fillText('Open the link in the message to order',W/2,1231,620);ctx.restore();
   }
-  function preview(canvas,p,src){let active=true,frame=0,image=null,start=performance.now(),last=0;const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    loadImage(src).then(i=>{image=i;if(active&&reduced)draw(canvas,p,image,0)}).catch(()=>{});
-    function tick(now){if(!active)return;if(!canvas.isConnected&&now-start>1000)return;if(now-last>=1000/FPS||reduced){draw(canvas,p,image,reduced?0:(now-start)/1000);last=now}if(!reduced)frame=requestAnimationFrame(tick)}
-    frame=requestAnimationFrame(tick);return ()=>{active=false;cancelAnimationFrame(frame)};
+  function preview(canvas,p,src,events={}){
+    let active=true,playing=!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,frame=0,image=null,elapsed=0,previous=performance.now(),last=0;
+    const notify=message=>events.status?.(message,playing);
+    function paint(){try{draw(canvas,p,image,elapsed);return true}catch(e){active=false;cancelAnimationFrame(frame);events.error?.(e);return false}}
+    function tick(now){if(!active||!playing)return;if(!canvas.isConnected){active=false;return}
+      elapsed+=Math.min(.1,Math.max(0,(now-previous)/1000));previous=now;
+      if(now-last>=1000/FPS){if(!paint())return;last=now}frame=requestAnimationFrame(tick)}
+    function play(){if(!active||playing)return;playing=true;previous=performance.now();notify(image?'Photo loaded · motion playing':'Motion playing');frame=requestAnimationFrame(tick)}
+    function pause(){if(!active||!playing)return;playing=false;cancelAnimationFrame(frame);notify('Motion paused')}
+    const stop=()=>{active=false;cancelAnimationFrame(frame)};stop.play=play;stop.pause=pause;stop.restart=()=>{elapsed=0;if(paint()&&!playing)play()};stop.isPlaying=()=>playing;
+    if(!paint())return stop;
+    notify(src?'Loading product photo…':playing?'Motion playing · add a model or photo':'Motion paused · press Play to animate');
+    if(playing)frame=requestAnimationFrame(tick);
+    loadImage(src).then(i=>{if(!active)return;image=i;if(i){paint();notify(playing?'Photo loaded · motion playing':'Photo loaded · motion paused')}}).catch(()=>{if(active)notify('Photo unavailable. Upload a photo or choose another image.')});
+    return stop;
   }
   async function recordFallback(canvas,p,image){
     const types=['video/mp4;codecs=avc1.42E01E','video/mp4'];const type=typeof MediaRecorder!=='undefined'&&types.find(t=>MediaRecorder.isTypeSupported(t));

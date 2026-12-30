@@ -51,3 +51,12 @@
 @keyframes promo-pulse{0%,100%{transform:scale(1) rotateZ(-1deg)}50%{transform:scale(1.045) rotateZ(1deg)}}
 @media(prefers-reduced-motion:reduce){.promotion-card .promotion-stage>*,.promotion-card .promotion-decoration path{animation:none!important;will-change:auto}}
 .promo-motion-preview{display:block;width:min(100%,270px);height:auto;aspect-ratio:9/16;border:1px solid #ffffff30;border-radius:20px;box-shadow:0 12px 28px #0004;margin:auto}.promo-share-video{display:block;width:min(100%,300px);height:auto;aspect-ratio:9/16;border-radius:16px;background:#101917}.share-preview:has(.promo-share-video){display:grid;justify-items:start;gap:10px}
+
+.promo-editor-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,330px);gap:clamp(16px,2vw,30px);align-items:start}
+.promo-editor-fields{display:grid;gap:14px;min-width:0}.promo-editor-fields>.ghost{justify-self:start}
+.promo-editor-layout .promo-preview-wrap{position:sticky;top:calc(var(--desk-header-height,62px) + 12px);z-index:2;min-width:0;padding:14px;gap:10px;max-height:calc(100vh - var(--desk-header-height,62px) - 24px);overflow:auto;scroll-margin-top:calc(var(--desk-header-height,62px) + 12px)}
+.promo-editor-layout .promo-preview-heading{width:100%;justify-content:center}.promo-editor-layout .promo-preview{width:100%;display:grid;place-items:center}
+.promo-editor-layout .promo-motion-preview{width:auto;height:clamp(240px,60vh,620px);max-width:100%;aspect-ratio:9/16;object-fit:contain}
+.promo-playback{display:flex;gap:8px;justify-content:center}.promo-preview-status{font-size:12px;text-align:center;color:var(--muted);line-height:1.4;min-height:1.4em}
+@media(max-width:950px){.promo-editor-layout{grid-template-columns:1fr}.promo-editor-layout .promo-preview-wrap{position:relative;top:auto;max-height:none;grid-row:1;z-index:auto}.promo-editor-layout .promo-motion-preview{height:clamp(230px,48vh,460px);max-width:100%}}
+@media(max-width:600px){.promo-editor-layout{gap:14px}.promo-editor-layout .promo-preview-wrap{padding:12px}.promo-editor-layout .promo-motion-preview{height:clamp(220px,43vh,380px)}}
