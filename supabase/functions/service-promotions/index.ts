@@ -3,12 +3,38 @@ const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'ap
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,'Content-Type':'application/json','Cache-Control':'no-store'}});
 function equal(a:string,b:string){if(!a||!b||a.length!==b.length)return false;let d=0;for(let i=0;i<a.length;i++)d|=a.charCodeAt(i)^b.charCodeAt(i);return d===0}
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const imageHosts=['googleusercontent.com','gstatic.com','static.pub','wikimedia.org','gsmarena.com','samsung.com','samsungcdn.com','apple.com','mzstatic.com','motorola.com','mi.com','xiaomi.com','oneplus.com','oppo.com','vivo.com','huawei.com','honor.com','unsplash.com','images.ctfassets.net'];
+function allowedImageUrl(value:string){
+  try{const u=new URL(value),host=u.hostname.toLowerCase();return u.protocol==='https:'&&!u.username&&!u.password&&(!u.port||u.port==='443')&&imageHosts.some(h=>host===h||host.endsWith('.'+h))?u:null}catch{return null}
+}
+async function importImage(value:string){
+  let url=allowedImageUrl(value);if(!url)throw Error('This image host cannot be imported through the server. Try uploading the image.');
+  const signal=AbortSignal.timeout(12000);
+  for(let i=0;i<4;i++){
+    const r=await fetch(url,{redirect:'manual',signal,headers:{Accept:'image/jpeg,image/png,image/webp,image/avif,image/gif'}});
+    if(r.status>=300&&r.status<400){const next=r.headers.get('location');await r.body?.cancel();url=next?allowedImageUrl(new URL(next,url).href):null;if(!url)throw Error('The image redirects to an unsupported host.');continue}
+    const type=(r.headers.get('content-type')||'').split(';')[0].toLowerCase();
+    if(!r.ok||!/^image\/(jpeg|png|webp|avif|gif)$/.test(type)||!r.body){await r.body?.cancel();throw Error('The link did not return a supported image.')}
+    const limit=6*1024*1024;if(Number(r.headers.get('content-length')||0)>limit){await r.body.cancel();throw Error('Image exceeds 6 MB.')}
+    const reader=r.body.getReader(),parts:Uint8Array[]=[];let size=0;
+    while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw Error('Image exceeds 6 MB.')}parts.push(value)}
+    const bytes=new Uint8Array(size);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.length}
+    let binary='';for(let j=0;j<bytes.length;j+=32768)binary+=String.fromCharCode(...bytes.subarray(j,j+32768));
+    return 'data:'+type+';base64,'+btoa(binary);
+  }
+  throw Error('The image redirected too many times.');
+}
 Deno.serve(async req=>{
   if(req.method==='OPTIONS')return new Response('ok',{headers:cors});
   if(req.method!=='POST')return json({error:'Use POST.'},405);
   if(Number(req.headers.get('content-length')||0)>2100000)return json({error:'Promotion is too large.'},413);
   let x:Record<string,unknown>;try{x=await req.json()}catch{return json({error:'Invalid request.'},400)}
   if(!x||typeof x!=='object'||Array.isArray(x))return json({error:'Invalid request.'},400);
+  if(x.action==='import-image'){
+    if(!equal(typeof x.adminKey==='string'?x.adminKey:'',Deno.env.get('PORTAL_ADMIN_KEY')||''))return json({error:'Staff authorization required.'},401);
+    if(typeof x.url!=='string'||x.url.length>2048)return json({error:'Invalid image link.'},400);
+    try{return json({image:await importImage(x.url)})}catch(e){return json({error:e instanceof Error?e.message:'Image import failed.'},400)}
+  }
   const url=Deno.env.get('SUPABASE_URL'),key=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   if(!url||!key)return json({error:'Promotion storage is unavailable.'},503);
   const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});

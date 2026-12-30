@@ -971,6 +971,45 @@ function promotionOptions(p,onChange){
     el('div',{class:'promotion-models'},el('strong',{},'Supported models'),search,results,add,tags));
   return {node,get value(){return {service:service.value.trim(),whatsapp:whatsapp.value,appearance:{...appearance},supportedModels:[...models]}},setAppearance(next){appearance={...next};for(const key in controls)controls[key].value=appearance[key]}};
 }
+function promoImageLink(value){
+  let url;try{url=new URL(value.trim())}catch{throw Error('Paste a full HTTPS image address.')}
+  for(let i=0;i<2;i++){
+    if(!/^(www\.)?google\.(com|co\.uk|cm|fr|de|ca|co\.in)$/i.test(url.hostname))break;
+    const nested=url.searchParams.get('imgurl')||url.searchParams.get('url');if(!nested)break;
+    try{url=new URL(nested)}catch{throw Error('Copy the image address from the Google result.')}
+  }
+  const host=url.hostname.toLowerCase();
+  if(url.protocol!=='https:'||url.username||url.password||url.port||!host.includes('.')||/^[\d.]+$/.test(host)||host.includes(':')||/(^|\.)(localhost|local|internal|lan)$/.test(host))throw Error('Use a public HTTPS image address.');
+  return url.href;
+}
+async function normalizeLinkedPromoImage(blob){
+  const url=URL.createObjectURL(blob);
+  try{
+    const img=await new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=()=>reject(Error('This image could not be decoded. Try JPEG or PNG.'));i.src=url});
+    const scale=Math.min(1,1200/Math.max(img.naturalWidth,img.naturalHeight)),canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+    const ctx=canvas.getContext('2d');if(!ctx)throw Error('Image processing is unavailable.');ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    let data=canvas.toDataURL('image/png');if(data.length>1400000){ctx.globalCompositeOperation='destination-over';ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);data=canvas.toDataURL('image/jpeg',.78)}
+    if(data.length>1500000)throw Error('The image is too large. Try a smaller image.');return data;
+  }finally{URL.revokeObjectURL(url)}
+}
+async function importPromoImageLink(value){
+  const url=promoImageLink(value),limit=6*1024*1024;let blob;
+  try{
+    const response=await fetch(url,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(10000)});
+    const type=(response.headers.get('content-type')||'').split(';')[0].toLowerCase();
+    if(!response.ok||!/^image\/(jpeg|png|webp|avif|gif)$/.test(type)||!response.body||Number(response.headers.get('content-length')||0)>limit)throw Error('Image unavailable');
+    const reader=response.body.getReader(),parts=[];let size=0;
+    while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>limit){await reader.cancel();throw Error('Image too large')}parts.push(value)}
+    blob=new Blob(parts,{type});
+  }catch{
+    if(!portalAdminKey)throw Error('This site blocks direct importing. Save the staff sync key in Settings or upload the image.');
+    const result=await promotionRequest({action:'import-image',adminKey:portalAdminKey,url});
+    if(!result.image)throw Error('The image could not be imported. Upload it instead.');
+    const response=await fetch(result.image);blob=await response.blob();
+  }
+  return normalizeLinkedPromoImage(blob);
+}
 function promoForm(existing){
   const p=existing||{title:'',device:'',description:'',cta:'MESSAGE US ON WHATSAPP',imageUrl:'',imageData:'',layout:'signature',palette:'emerald',design:'emerald-signature'};
   let selected=p.imageData||p.imageUrl||'',imageCredit=p.imageCredit||'',selectedModel=p.device||'';let imageBusy=false;
@@ -978,7 +1017,7 @@ function promoForm(existing){
   const suggestions=el('datalist',{id:'promo-device-options'});const desc=el('textarea',{placeholder:'Add a short description for your clients',maxlength:240});desc.value=p.description||'';
   const cta=el('input',{value:p.cta||'MESSAGE US ON WHATSAPP',maxlength:48});
   const designSelect=el('select',{},...promoDesigns.map(x=>el('option',{value:x.id},x.name)));const selectedDesign=promoDesignFor(p);designSelect.value=p.design||selectedDesign.id;
-  const imageInput=el('input',{type:'file',accept:'image/*'}),preview=el('div',{class:'promo-preview'}),resultBox=el('div',{class:'promo-search-area'}),error=el('p',{class:'muted',role:'alert'});
+  const imageInput=el('input',{type:'file',accept:'image/*'}),imageLink=el('input',{type:'url',placeholder:'Paste image address or Google image-result link','aria-label':'Image link'}),preview=el('div',{class:'promo-preview'}),resultBox=el('div',{class:'promo-search-area'}),error=el('p',{class:'muted',role:'alert'});
   const options=promotionOptions(p,()=>drawPreview());
   let searchTimer;
   function updateSuggestions(){clearTimeout(searchTimer);searchTimer=setTimeout(()=>{const q=device.value.trim().toLowerCase();suggestions.replaceChildren(...(q?catalog.filter(x=>[x.brand,x.model,x.code].join(' ').toLowerCase().includes(q)).slice(0,12).map(x=>el('option',{value:x.brand+' '+x.model+(x.code?' ('+x.code+')':'')})):[]));},100)}
@@ -993,6 +1032,13 @@ function promoForm(existing){
       error:()=>{preview.replaceChildren(PromoDesign.card({...data,image:selected},false));previewStatus.textContent='Motion could not play in this browser. Showing a still preview.';playButton.disabled=true;restartButton.disabled=true}})}
   [title,device,desc,cta].forEach(x=>x.addEventListener('input',()=>{if(x===device){updateSuggestions();if(selected&&device.value.trim()!==selectedModel){selected='';imageCredit=''}}drawPreview()}));designSelect.addEventListener('change',drawPreview);
   imageInput.onchange=async()=>{const f=imageInput.files?.[0];if(!f)return;imageBusy=true;error.textContent='Loading image…';try{if(!f.type.startsWith('image/')||f.size>12*1024*1024)throw Error('Choose an image under 12 MB.');selected=await resizePhoto(f);selectedModel=device.value.trim();imageCredit='';error.textContent='Uploaded image selected.';drawPreview()}catch(e){error.textContent=e.message||'Could not read the image.'}finally{imageBusy=false;imageInput.value=''}};
+  const importLinkButton=btn('Import image link',async()=>{
+    if(imageBusy)return;const value=imageLink.value,model=device.value.trim();imageBusy=true;importLinkButton.disabled=true;error.textContent='Importing image…';
+    try{const url=promoImageLink(value),image=await importPromoImageLink(url);if(device.value.trim()!==model||imageLink.value!==value){error.textContent='Image link or model changed. Import again.';return}
+      selected=image;selectedModel=model;imageCredit='Image source: '+new URL(url).hostname;error.textContent='Image imported and shown in the live preview.';drawPreview();
+      previewWrap.scrollIntoView({block:'nearest',behavior:'smooth'});
+    }catch(e){error.textContent=e.message||'Could not import this image. Try uploading it.'}finally{imageBusy=false;importLinkButton.disabled=false}
+  },'subtle');
   function chooseImage(url,name,credit){selected=url;selectedModel=device.value.trim();imageCredit=credit||name;error.textContent='Commons image selected. Credit will be included in the exported promo.';drawPreview()}
   function loadSearch(query=device.value){resultBox.replaceChildren(promoImageSearch(query,chooseImage))}
   async function findExact(){
@@ -1027,7 +1073,9 @@ function promoForm(existing){
     el('div',{class:'field full'},el('label',{},'Client message',desc)),
     el('div',{class:'field full'},el('label',{},'Button text',cta)),
     options.node,
-    el('div',{class:'field full promo-image-control'},el('strong',{},'Device photos'),btn('Find exact model photo',findExact,'subtle'),btn('Browse model and brand photos',loadSearch,'ghost'),el('label',{},'Upload your own phone image',imageInput),brandShortcuts,resultBox)),error,
+    el('div',{class:'field full promo-image-control'},el('strong',{},'Device photos'),btn('Find exact model photo',findExact,'subtle'),btn('Browse model and brand photos',loadSearch,'ghost'),el('label',{},'Upload your own phone image',imageInput),
+      el('div',{class:'promo-link-import'},el('label',{class:'promo-link-label'},'Paste image link',imageLink),importLinkButton,el('small',{},'In Google Images, copy the image address. Use images you have permission to share.')),
+      brandShortcuts,resultBox)),error,
     previewWrap,
     el('div',{class:'form-actions'},btn('Cancel',()=>{promoEditing=null;promoEditorOpen=false;render()},'ghost'),btn(existing?'Save changes':'Save promo',async()=>{
       if(imageBusy){error.textContent='Wait for the image to finish loading.';return}
