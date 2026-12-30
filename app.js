@@ -348,7 +348,9 @@ function receiptWhatsAppText(j){
 const clientViewLimit=10;
 function clientViewEnabled(j){return j.clientViewEnabled===true}
 function enabledClientViewCount(){return state.jobs.filter(clientViewEnabled).length}
-function clientViewUrl(j){const url=new URL('client.html',window.location.href);if(j.clientPortalToken)url.hash='token='+j.clientPortalToken;else url.searchParams.set('job',j.id);return url.href}
+const publicClientPage='https://bbilltinemasa-netizen.github.io/softwaresoft-device-desk/client.html';
+const legacyJobId=id=>typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
+function clientViewUrl(j){if(!j.clientPortalToken)throw Error('Create the online client link first.');const url=new URL(publicClientPage);url.hash='token='+j.clientPortalToken;return url.href}
 function clientSnapshotUrl(j){
   const data=clientPortalPayload(j);data.snapshotAt=new Date().toISOString();data.outcomes=data.outcomes.map(({status,message,date})=>({status,message,date}));
   data.statusHistory=data.statusHistory.slice(-8);data.clientUpdates=data.clientUpdates.slice(-5);data.outcomes=data.outcomes.slice(-3);
@@ -357,7 +359,7 @@ function clientSnapshotUrl(j){
   while(encoded.length>6500&&data.clientUpdates.length){data.clientUpdates.shift();encoded=encode(data)}
   while(encoded.length>6500&&data.statusHistory.length>1){data.statusHistory.shift();encoded=encode(data)}
   if(encoded.length>6500){toast('This update is too long for a link. Shorten the service reason or outcome message.');return ''}
-  const url=new URL('client.html',window.location.href);url.hash='snapshot='+encoded;return url.href;
+  const url=new URL(publicClientPage);url.hash='snapshot='+encoded;return url.href;
 }
 function shareClientSnapshot(j){
   const link=clientSnapshotUrl(j);if(!link)return;
@@ -375,8 +377,8 @@ function newPortalToken(){const bytes=new Uint8Array(32);crypto.getRandomValues(
 function clientPortalPayload(j){return {business:state.settings.business||'softwaresoft',currency:j.receiptCurrency||state.settings.currency||'XAF',customer:j.customer||'',model:j.model||'',serviceType:j.serviceType||'',issue:j.issue||'',receiptNumber:j.receiptNumber||'',date:j.date||'',status:j.status||'Received',labor:number(j.labor),deposit:number(j.deposit),receiptCurrency:j.receiptCurrency||state.settings.currency||'XAF',serviceDurationMinutes:number(j.serviceDurationMinutes),processingStartedAt:j.processingStartedAt||'',statusHistory:(j.statusHistory||[]).map(x=>({status:x.status||'',date:x.date||'',at:x.at||''})),clientUpdates:(j.clientUpdates||[]).map(x=>({message:x.message||'',date:x.date||'',at:x.at||''})),outcomes:(j.outcomes||[]).filter(x=>!x.superseded).map(x=>({status:x.status||'',message:x.message||'',date:x.date||'',photo:x.photo||''}))}}
 async function portalRequest(body){if(!portalConfig.endpoint||!portalConfig.publishableKey)throw Error('Client portal project settings are missing.');const response=await fetch(portalConfig.endpoint,{method:'POST',headers:{'Content-Type':'application/json','apikey':portalConfig.publishableKey},body:JSON.stringify(body)});let data={};try{data=await response.json()}catch{}if(!response.ok)throw Error(data.code==='NOT_FOUND'?'The live client portal function has not been deployed yet.':data.error||'Cloud portal request failed.');return data}
 async function refreshPortalCounts(){if(!adminUnlocked||!portalAdminKey||document.visibilityState==='hidden')return;let changed=false;for(const j of state.jobs.filter(x=>x.clientPortalToken&&clientViewEnabled(x))){try{const data=await portalRequest({action:'poll',token:j.clientPortalToken});const count=Number(data.viewCount)||0;if(j.clientViewViews!==count){j.clientViewViews=count;changed=true}for(const label of document.querySelectorAll('[data-portal-count]'))if(label.getAttribute('data-portal-count')===j.id)label.textContent=count+' views'}catch{}}if(changed){try{localStorage.setItem(storageKey,JSON.stringify(state))}catch{}}}
-async function syncClientPortal(j,enabled=clientViewEnabled(j),quiet=false){if(!portalAdminKey){if(!quiet)toast('Set the staff sync key in Settings before creating a live client link.');return false}const created=!j.clientPortalToken;if(created)j.clientPortalToken=newPortalToken();try{const data=await portalRequest({action:'sync',token:j.clientPortalToken,adminKey:portalAdminKey,enabled,payload:clientPortalPayload(j)});j.clientViewViews=Number(data.viewCount)||0;try{localStorage.setItem(storageKey,JSON.stringify(state))}catch{}return true}catch(error){if(created)delete j.clientPortalToken;if(!quiet)toast(error.message||'Could not sync this client view.');return false}}
-function queuePortalSync(){if(!portalAdminKey||!state.jobs.some(j=>j.clientPortalToken))return;if(portalSyncBusy){portalSyncPending=true;return}clearTimeout(portalSyncTimer);portalSyncTimer=setTimeout(async()=>{portalSyncBusy=true;try{for(const j of state.jobs.filter(x=>x.clientPortalToken))await syncClientPortal(j,clientViewEnabled(j),true)}finally{portalSyncBusy=false;if(portalSyncPending){portalSyncPending=false;queuePortalSync()}}},900)}
+async function syncClientPortal(j,enabled=clientViewEnabled(j),quiet=false){if(!portalAdminKey){if(!quiet)toast('Set the staff sync key in Settings before creating a live client link.');return false}const created=!j.clientPortalToken;if(created)j.clientPortalToken=newPortalToken();try{const data=await portalRequest({action:'sync',token:j.clientPortalToken,adminKey:portalAdminKey,enabled,payload:clientPortalPayload(j),legacyId:legacyJobId(j.id)?j.id.toLowerCase():undefined});j.clientViewViews=Number(data.viewCount)||0;try{localStorage.setItem(storageKey,JSON.stringify(state))}catch{}return true}catch(error){if(created)delete j.clientPortalToken;if(!quiet)toast(error.message||'Could not sync this client view.');return false}}
+function queuePortalSync(){const eligible=j=>j.clientPortalToken||clientViewEnabled(j)&&legacyJobId(j.id);if(!adminUnlocked||!portalAdminKey||!state.jobs.some(eligible))return;if(portalSyncBusy){portalSyncPending=true;return}clearTimeout(portalSyncTimer);portalSyncTimer=setTimeout(async()=>{if(!adminUnlocked)return;portalSyncBusy=true;try{for(const j of state.jobs.filter(eligible)){if(!adminUnlocked)break;await syncClientPortal(j,clientViewEnabled(j),true)}}finally{portalSyncBusy=false;if(portalSyncPending){portalSyncPending=false;queuePortalSync()}}},900)}
 async function openClientView(j){if(!clientViewEnabled(j)){toast('Enable this client view first.');return}if(!portalAdminKey){clientLinkOptions(j);return}if(!await syncClientPortal(j,true)){clientLinkOptions(j);return}save();openModal('Client progress page',el('div',{},el('p',{class:'muted'},'Open the private page for this device.'),el('a',{class:'linkbutton',href:clientViewUrl(j),target:'_blank',rel:'noopener noreferrer'},'Open private page')));render()}
 async function shareClientView(j){if(!clientViewEnabled(j)){toast('Enable this client view first.');return}if(!portalAdminKey){clientLinkOptions(j);return}if(!await syncClientPortal(j,true)){clientLinkOptions(j);return}save();const link=clientViewUrl(j);openWhatsAppShare({title:'Share client progress link',number:j.contact||'',message:'Hello '+(j.customer||'')+', your private '+(j.model||'device')+' service progress page is ready. Open this link to follow updates: '+link});render()}
 async function shareOrEnableClientTracking(j){
@@ -1063,7 +1065,7 @@ async function verifyAdminPassword(password){
   const auth=state.settings.adminAuth;if(!auth?.hash||!auth.salt)return false;
   try{return await adminPasswordDigest(password,auth.salt,auth.iterations||adminIterations)===auth.hash}catch{return false}
 }
-async function unlockAdmin(password){if(!await verifyAdminPassword(password))return false;adminUnlocked=true;render();return true}
+async function unlockAdmin(password){if(!await verifyAdminPassword(password))return false;adminUnlocked=true;render();queuePortalSync();return true}
 async function saveAdminPassword(password,currentPassword=''){
   if(state.settings.adminAuth?.hash&&!await verifyAdminPassword(currentPassword))return false;
   const previous=state.settings.adminAuth;
@@ -1147,6 +1149,7 @@ deskCompactMenu.addEventListener('change',restoreDeskMenu);
 $('menuToggle').onclick=()=>setDeskMenu(!document.body.classList.contains('desk-menu-expanded'),true);
 document.addEventListener('keydown',e=>{if(e.key==='/'&&!$('modal').open&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName)){e.preventDefault();quickFind()}});
 render();
+queuePortalSync();
 refreshFirmwareFeed();
 setInterval(refreshFirmwareFeed,15*60*1000);
 checkPickupReminders();setInterval(checkPickupReminders,30*1000);

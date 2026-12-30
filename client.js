@@ -1,6 +1,6 @@
 'use strict';
 (()=>{
-  const key='softwaresoft.deviceDesk.v1',params=new URLSearchParams(location.search),fragment=new URLSearchParams(location.hash.slice(1)),jobId=params.get('job')||'',token=fragment.get('token')||params.get('token')||'',snapshot=fragment.get('snapshot')||'',root=document.getElementById('clientView'),config=window.DEVICE_DESK_PORTAL_CONFIG||{};let counted=false,lastSignature='';
+  const key='softwaresoft.deviceDesk.v1',params=new URLSearchParams(location.search),fragment=new URLSearchParams(location.hash.slice(1)),jobId=params.get('job')||'',token=fragment.get('token')||params.get('token')||'',snapshot=fragment.get('snapshot')||'',legacyId=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId)?jobId.toLowerCase():'',root=document.getElementById('clientView'),config=window.DEVICE_DESK_PORTAL_CONFIG||{};let counted=false,lastSignature='';
   const node=(tag,text='',cls='')=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n};
   const formatDate=value=>{if(!value)return '—';const d=new Date(value);return Number.isNaN(d.getTime())?String(value):d.toLocaleString()};
   const money=(value,currency)=>{try{return new Intl.NumberFormat('en',{style:'currency',currency:currency||'XAF',maximumFractionDigits:['XAF','XOF','NGN'].includes(currency||'XAF')?0:2}).format(Number(value)||0)}catch{return String(value||0)+' '+(currency||'XAF')}};
@@ -15,10 +15,10 @@
       if(state==='current')item.setAttribute('aria-current','step');
       item.append(node('span',state==='done'?'✓':String(index+1),'tracking-dot'),node('strong',label),node('small',state==='current'?'Current':state==='done'?'Recorded':'—'));steps.append(item);
     });card.append(steps);
-    if(token){const refresh=node('button','Refresh progress','tracking-refresh');refresh.type='button';refresh.onclick=()=>renderRemote(false);card.append(refresh)}
+    if(token||legacyId){const refresh=node('button','Refresh progress','tracking-refresh');refresh.type='button';refresh.onclick=()=>renderRemote(false);card.append(refresh)}
     return card;
   }
-  function showUnavailable(message){lastSignature='';const card=node('section',undefined,'client-card');card.append(node('h1','Device progress unavailable'),node('p',message));if(token){const retry=node('button','Try again','client-retry');retry.type='button';retry.onclick=()=>renderRemote(false);card.append(retry)}root.replaceChildren(card)}
+  function showUnavailable(message){lastSignature='';const card=node('section',undefined,'client-card');card.append(node('h1','Device progress unavailable'),node('p',message));if(token||legacyId){const retry=node('button','Try again','client-retry');retry.type='button';retry.onclick=()=>renderRemote(false);card.append(retry)}root.replaceChildren(card)}
   function renderJob(job,state,viewCount=0){
     if(job.clientViewEnabled===false){lastSignature='';root.replaceChildren();const card=node('section',undefined,'client-hero');card.append(node('p','ACCESS PAUSED','eyebrow'),node('h1','Client view turned off'),node('p','The service desk has paused this device progress page. Contact the shop for an update.'));root.append(card);return}
     const latest=job.outcomes?.filter(o=>!o.superseded).at(-1),stopped=['Collected','Not available','Cancelled'].includes(job.status),active=!['Ready','Collected','Not available','Cancelled'].includes(job.status);
@@ -47,9 +47,10 @@
     if(!config.endpoint||!config.publishableKey){showUnavailable('The live client page is not configured yet.');return}
     remoteBusy=true;
     try{
-      const response=await fetch(config.endpoint,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','apikey':config.publishableKey},body:JSON.stringify({action:first?'view':'poll',token})});
+      const request=token?{action:first?'view':'poll',token}:{action:first?'legacy-view':'legacy-poll',legacyId};
+      const response=await fetch(config.endpoint,{method:'POST',cache:'no-store',headers:{'Content-Type':'application/json','apikey':config.publishableKey},body:JSON.stringify(request)});
       let result={};try{result=await response.json()}catch{}
-      if(!response.ok){showUnavailable(response.status===404?'This private link is unavailable. Ask the service desk to send a new link.':result.error||'This private client link could not be opened.');return}
+      if(!response.ok){showUnavailable(response.status===404?'This link is not connected yet. Ask the service desk to open Client tracking for your job and send the new link.':result.error||'This private client link could not be opened.');return}
       connectionLabel('LIVE · AUTO REFRESH');
       if(!result.enabled){renderJob({clientViewEnabled:false},{settings:{}},result.viewCount||0);return}
       if(!result.job){showUnavailable('This client link has no progress information yet.');return}
@@ -68,5 +69,5 @@
     const now=new Date().toISOString(),job={customer:'Example client',model:'Example phone',serviceType:'Phone diagnostics',issue:'Device inspection',receiptNumber:'DEMO-001',date:now,status:'In repair',labor:15000,deposit:5000,receiptCurrency:'XAF',serviceDurationMinutes:180,processingStartedAt:now,statusHistory:[{status:'Received',at:now},{status:'In repair',at:now}],clientUpdates:[{message:'Your device is being checked.',at:now}],outcomes:[]};
     renderJob(job,{settings:{currency:'XAF'},snapshotAt:now});
   }
-  if(fragment.has('demo')){renderDemo()}else if(snapshot){renderSnapshot()}else if(token){renderRemote(true);window.setInterval(()=>{if(!document.hidden)renderRemote(false)},10000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)renderRemote(false)})}else{renderLocal();window.addEventListener('storage',event=>{if(event.key===key)renderLocal()});window.setInterval(renderLocal,3000)}
+  if(fragment.has('demo')){renderDemo()}else if(snapshot){renderSnapshot()}else if(token||legacyId){renderRemote(true);window.setInterval(()=>{if(!document.hidden)renderRemote(false)},10000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)renderRemote(false)})}else{showUnavailable('This link is incomplete or was created for a local browser. Ask the service desk to send a new Client tracking link.')}
 })();

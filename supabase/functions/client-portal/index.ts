@@ -28,12 +28,23 @@ Deno.serve(async (request) => {
   try { input = await request.json(); } catch { return json({ error: 'Invalid JSON.' }, 400); }
   if (!input || typeof input !== 'object' || Array.isArray(input)) return json({ error: 'Invalid request.' }, 400);
   const token = typeof input.token === 'string' ? input.token : '';
-  if (!/^[A-Za-z0-9_-]{40,60}$/.test(token)) return json({ error: 'Invalid client link.' }, 400);
+  const legacyId = typeof input.legacyId === 'string' ? input.legacyId.toLowerCase() : '';
+  const validLegacy = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(legacyId);
+  const legacyRead = input.action === 'legacy-view' || input.action === 'legacy-poll';
+  if (legacyRead ? !validLegacy : !/^[A-Za-z0-9_-]{40,60}$/.test(token)) return json({ error: 'Invalid client link.' }, 400);
 
   const url = Deno.env.get('SUPABASE_URL');
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   if (!url || !serviceKey) return json({ error: 'Portal storage is not configured.' }, 503);
   const db = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  if (legacyRead) {
+    const { data, error } = await db.rpc('read_legacy_client_portal', {
+      p_legacy_hash: await hashToken('legacy:' + legacyId), p_count_view: input.action === 'legacy-view',
+    });
+    if (error) return json({ error: 'Could not read this client view.' }, 503);
+    if (!data) return json({ error: 'This older client link has not been connected yet.' }, 404);
+    return json(data);
+  }
   const tokenHash = await hashToken(token);
 
   if (input.action === 'view' || input.action === 'poll') {
@@ -52,5 +63,11 @@ Deno.serve(async (request) => {
   const { data, error } = await db.rpc('sync_client_portal', { p_token_hash: tokenHash, p_enabled: input.enabled, p_payload: input.payload });
   if (error?.code === 'P0001') return json({ error: 'All 10 client view places are in use. Turn off another client view first.' }, 409);
   if (error) return json({ error: 'Could not save this client view.' }, 503);
+  if (validLegacy) {
+    const alias = await db.rpc('bind_client_portal_alias', {
+      p_token_hash: tokenHash, p_legacy_hash: await hashToken('legacy:' + legacyId),
+    });
+    if (alias.error || !alias.data) return json({ error: 'Could not connect the older client link.' }, 503);
+  }
   return json(data);
 });
