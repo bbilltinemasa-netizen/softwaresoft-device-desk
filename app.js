@@ -113,7 +113,7 @@ function closeModal(){$('modal').close()}
 let sharePreviewUrl='',shareGeneration=0;
 function clearSharePreview(){shareGeneration++;if(sharePreviewUrl){URL.revokeObjectURL(sharePreviewUrl);sharePreviewUrl=''}}
 $('modal').addEventListener('close',clearSharePreview);
-function openWhatsAppShare({title='Share on WhatsApp',message='',number='',makeImage=null,filename='softwaresoft-receipt.png'}){
+function openWhatsAppShare({title='Share on WhatsApp',message='',number='',makeImage=null,filename='softwaresoft-receipt.png',trackingUrl=''}){
   clearSharePreview();const generation=shareGeneration;
   const phone=el('input',{type:'tel',value:number||'',placeholder:'+237 6xx xxx xxx','aria-label':'WhatsApp number'}),caption=el('textarea',{rows:5,'aria-label':'Message to share'});caption.value=message;
   const error=el('p',{class:'share-help',role:'alert'}),preview=el('div',{class:'share-preview'}),actions=el('div',{class:'share-actions'});
@@ -122,6 +122,11 @@ function openWhatsAppShare({title='Share on WhatsApp',message='',number='',makeI
   phone.oninput=updateLink;caption.oninput=updateLink;direct.onclick=e=>{if(phone.value.trim()&&!whatsappDigits(phone.value)){e.preventDefault();error.textContent='Enter the full number with country code.'}};updateLink();
   const copy=btn('Copy message',async()=>{try{await navigator.clipboard.writeText(caption.value);toast('Message copied')}catch{caption.focus();caption.select();error.textContent='Copy the selected message.'}},'ghost');
   actions.append(direct,copy);
+  if(trackingUrl){
+    const preview=el('a',{class:'linkbutton ghost',href:trackingUrl,target:'_blank',rel:'noopener noreferrer'},'Preview client page');
+    const copyLink=btn('Copy tracking link',async()=>{try{await navigator.clipboard.writeText(trackingUrl);toast('Tracking link copied')}catch{error.textContent='Copy the tracking link from the message below.'}},'ghost');
+    actions.append(preview,copyLink);
+  }
   if(makeImage){
     const native=btn('Share image with WhatsApp',()=>{},'share-primary');native.disabled=true;actions.prepend(native);preview.append(el('p',{class:'share-help'},'Preparing the image…'));
     Promise.resolve().then(makeImage).then(blob=>{
@@ -350,7 +355,7 @@ function clientViewEnabled(j){return j.clientViewEnabled===true}
 function enabledClientViewCount(){return state.jobs.filter(clientViewEnabled).length}
 const publicClientPage='https://bbilltinemasa-netizen.github.io/softwaresoft-device-desk/client.html';
 const legacyJobId=id=>typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
-function clientViewUrl(j){if(!j.clientPortalToken)throw Error('Create the online client link first.');const url=new URL(publicClientPage);url.hash='token='+j.clientPortalToken;return url.href}
+function clientViewUrl(j){if(!j.clientPortalToken)throw Error('Create the online client link first.');const url=new URL(publicClientPage);url.searchParams.set('token',j.clientPortalToken);return url.href}
 function clientSnapshotUrl(j){
   const data=clientPortalPayload(j);data.snapshotAt=new Date().toISOString();data.outcomes=data.outcomes.map(({status,message,date})=>({status,message,date}));
   data.statusHistory=data.statusHistory.slice(-8);data.clientUpdates=data.clientUpdates.slice(-5);data.outcomes=data.outcomes.slice(-3);
@@ -377,20 +382,39 @@ function newPortalToken(){const bytes=new Uint8Array(32);crypto.getRandomValues(
 function clientPortalPayload(j){return {business:state.settings.business||'softwaresoft',currency:j.receiptCurrency||state.settings.currency||'XAF',customer:j.customer||'',model:j.model||'',serviceType:j.serviceType||'',issue:j.issue||'',receiptNumber:j.receiptNumber||'',date:j.date||'',status:j.status||'Received',labor:number(j.labor),deposit:number(j.deposit),receiptCurrency:j.receiptCurrency||state.settings.currency||'XAF',serviceDurationMinutes:number(j.serviceDurationMinutes),processingStartedAt:j.processingStartedAt||'',statusHistory:(j.statusHistory||[]).map(x=>({status:x.status||'',date:x.date||'',at:x.at||''})),clientUpdates:(j.clientUpdates||[]).map(x=>({message:x.message||'',date:x.date||'',at:x.at||''})),outcomes:(j.outcomes||[]).filter(x=>!x.superseded).map(x=>({status:x.status||'',message:x.message||'',date:x.date||'',photo:x.photo||''}))}}
 async function portalRequest(body){if(!portalConfig.endpoint||!portalConfig.publishableKey)throw Error('Client portal project settings are missing.');const response=await fetch(portalConfig.endpoint,{method:'POST',headers:{'Content-Type':'application/json','apikey':portalConfig.publishableKey},body:JSON.stringify(body)});let data={};try{data=await response.json()}catch{}if(!response.ok)throw Error(data.code==='NOT_FOUND'?'The live client portal function has not been deployed yet.':data.error||'Cloud portal request failed.');return data}
 async function refreshPortalCounts(){if(!adminUnlocked||!portalAdminKey||document.visibilityState==='hidden')return;let changed=false;for(const j of state.jobs.filter(x=>x.clientPortalToken&&clientViewEnabled(x))){try{const data=await portalRequest({action:'poll',token:j.clientPortalToken});const count=Number(data.viewCount)||0;if(j.clientViewViews!==count){j.clientViewViews=count;changed=true}for(const label of document.querySelectorAll('[data-portal-count]'))if(label.getAttribute('data-portal-count')===j.id)label.textContent=count+' views'}catch{}}if(changed){try{localStorage.setItem(storageKey,JSON.stringify(state))}catch{}}}
-async function syncClientPortal(j,enabled=clientViewEnabled(j),quiet=false){if(!portalAdminKey){if(!quiet)toast('Set the staff sync key in Settings before creating a live client link.');return false}const created=!j.clientPortalToken;if(created)j.clientPortalToken=newPortalToken();try{const data=await portalRequest({action:'sync',token:j.clientPortalToken,adminKey:portalAdminKey,enabled,payload:clientPortalPayload(j),legacyId:legacyJobId(j.id)?j.id.toLowerCase():undefined});j.clientViewViews=Number(data.viewCount)||0;try{localStorage.setItem(storageKey,JSON.stringify(state))}catch{}return true}catch(error){if(created)delete j.clientPortalToken;if(!quiet)toast(error.message||'Could not sync this client view.');return false}}
+let portalLastError='';
+async function syncClientPortal(j,enabled=clientViewEnabled(j),quiet=false){if(!portalAdminKey){portalLastError='Save the staff sync key in Settings first.';if(!quiet)toast(portalLastError);return false}const created=!j.clientPortalToken;if(created)j.clientPortalToken=newPortalToken();try{const data=await portalRequest({action:'sync',token:j.clientPortalToken,adminKey:portalAdminKey,enabled,payload:clientPortalPayload(j),legacyId:legacyJobId(j.id)?j.id.toLowerCase():undefined});j.clientViewViews=Number(data.viewCount)||0;try{localStorage.setItem(storageKey,JSON.stringify(state))}catch{}return true}catch(error){if(created)delete j.clientPortalToken;portalLastError=error.message||'Could not sync this client view.';if(!quiet)toast(portalLastError);return false}}
 function queuePortalSync(){const eligible=j=>j.clientPortalToken||clientViewEnabled(j)&&legacyJobId(j.id);if(!adminUnlocked||!portalAdminKey||!state.jobs.some(eligible))return;if(portalSyncBusy){portalSyncPending=true;return}clearTimeout(portalSyncTimer);portalSyncTimer=setTimeout(async()=>{if(!adminUnlocked)return;portalSyncBusy=true;try{for(const j of state.jobs.filter(eligible)){if(!adminUnlocked)break;await syncClientPortal(j,clientViewEnabled(j),true)}}finally{portalSyncBusy=false;if(portalSyncPending){portalSyncPending=false;queuePortalSync()}}},900)}
-async function openClientView(j){if(!clientViewEnabled(j)){toast('Enable this client view first.');return}if(!portalAdminKey){clientLinkOptions(j);return}if(!await syncClientPortal(j,true)){clientLinkOptions(j);return}save();openModal('Client progress page',el('div',{},el('p',{class:'muted'},'Open the private page for this device.'),el('a',{class:'linkbutton',href:clientViewUrl(j),target:'_blank',rel:'noopener noreferrer'},'Open private page')));render()}
-async function shareClientView(j){if(!clientViewEnabled(j)){toast('Enable this client view first.');return}if(!portalAdminKey){clientLinkOptions(j);return}if(!await syncClientPortal(j,true)){clientLinkOptions(j);return}save();const link=clientViewUrl(j);openWhatsAppShare({title:'Share client progress link',number:j.contact||'',message:'Hello '+(j.customer||'')+', your private '+(j.model||'device')+' service progress page is ready. Open this link to follow updates: '+link});render()}
+async function verifiedClientLink(j){
+  if(!await syncClientPortal(j,true,true))throw Error(portalLastError||'Could not sync the client page.');
+  const result=await portalRequest({action:'poll',token:j.clientPortalToken});
+  if(!result.enabled||!result.job||result.job.model!==j.model||(j.receiptNumber&&result.job.receiptNumber!==j.receiptNumber))throw Error('The online page could not be verified. Please try again.');
+  return clientViewUrl(j);
+}
+function clientConnectionError(error){
+  openModal('Client tracking could not connect',el('div',{class:'share-panel'},el('p',{class:'notice'},error.message||'Could not verify the online client page.'),
+    el('p',{class:'muted'},'No tracking link was shared. Check the connection and the staff sync key in Settings, then try again.'),
+    el('div',{class:'form-actions'},btn('Settings',()=>{closeModal();navigate('Settings')},'ghost'),btn('Close',closeModal,'subtle'))));
+}
+async function openClientView(j){
+  if(!clientViewEnabled(j)){toast('Enable this client view first.');return}
+  try{const link=await verifiedClientLink(j);save();openModal('Client progress page',el('div',{},el('p',{class:'muted'},'Open the verified private page for this device.'),el('a',{class:'linkbutton',href:link,target:'_blank',rel:'noopener noreferrer'},'Open private page')));render()}catch(error){clientConnectionError(error)}
+}
+async function shareClientView(j){
+  if(!clientViewEnabled(j)){toast('Enable this client view first.');return}
+  try{const link=await verifiedClientLink(j);save();openWhatsAppShare({title:'Share client progress link',number:j.contact||'',trackingUrl:link,message:'Hello '+(j.customer||'')+', your private '+(j.model||'device')+' service progress page is ready. Open this link to follow updates: '+link});render()}catch(error){clientConnectionError(error)}
+}
 async function shareOrEnableClientTracking(j){
   if(!portalAdminKey){clientLinkOptions(j);return}
   const wasEnabled=clientViewEnabled(j);
   if(!wasEnabled&&enabledClientViewCount()>=clientViewLimit){toast('All 10 client views are in use. Turn off another view first.');return}
   const previous=j.clientViewEnabled;j.clientViewEnabled=true;
-  if(!await syncClientPortal(j,true)){j.clientViewEnabled=previous;clientLinkOptions(j);return}
-  if(!save()){toast('Could not save the client tracking link in this browser.');return}
-  const link=clientViewUrl(j);
-  openWhatsAppShare({title:'Send client progress link',number:j.contact||'',message:'Hello '+(j.customer||'')+', you can follow the progress of your '+(j.model||'device')+' service using your private link: '+link});
-  render();
+  try{
+    const link=await verifiedClientLink(j);
+    if(!save()){toast('Could not save the client tracking link in this browser.');return}
+    openWhatsAppShare({title:'Send client progress link',number:j.contact||'',trackingUrl:link,message:'Hello '+(j.customer||'')+', you can follow the progress of your '+(j.model||'device')+' service using your private link: '+link});
+    render();
+  }catch(error){if(!j.clientPortalToken)j.clientViewEnabled=previous;clientConnectionError(error)}
 }
 async function toggleClientView(j){const previous=j.clientViewEnabled,next=!clientViewEnabled(j);if(next&&enabledClientViewCount()>=clientViewLimit){toast('Client view limit reached: turn off another client view before enabling this one.');return}if(j.clientPortalToken&&!portalAdminKey){toast('Set the staff sync key before changing this live view.');navigate('Settings');return}if(j.clientPortalToken&&!await syncClientPortal(j,next))return;j.clientViewEnabled=next;if(!save()){j.clientViewEnabled=previous;toast('Could not update client view access.');return}if($('modal').open)closeModal();render();toast(next?'Client view enabled':'Client view turned off')}
 function clientUpdateForm(j){

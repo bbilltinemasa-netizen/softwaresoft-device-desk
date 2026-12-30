@@ -1,6 +1,7 @@
 'use strict';
 (()=>{
   const key='softwaresoft.deviceDesk.v1',params=new URLSearchParams(location.search),fragment=new URLSearchParams(location.hash.slice(1)),jobId=params.get('job')||'',token=fragment.get('token')||params.get('token')||'',snapshot=fragment.get('snapshot')||'',legacyId=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(jobId)?jobId.toLowerCase():'',root=document.getElementById('clientView'),config=window.DEVICE_DESK_PORTAL_CONFIG||{};let counted=false,lastSignature='';
+  if(params.has('token')&&token){try{const url=new URL(location.href);url.searchParams.delete('token');url.hash='token='+token;history.replaceState(null,'',url)}catch{}}
   const node=(tag,text='',cls='')=>{const n=document.createElement(tag);if(text)n.textContent=text;if(cls)n.className=cls;return n};
   const formatDate=value=>{if(!value)return '—';const d=new Date(value);return Number.isNaN(d.getTime())?String(value):d.toLocaleString()};
   const money=(value,currency)=>{try{return new Intl.NumberFormat('en',{style:'currency',currency:currency||'XAF',maximumFractionDigits:['XAF','XOF','NGN'].includes(currency||'XAF')?0:2}).format(Number(value)||0)}catch{return String(value||0)+' '+(currency||'XAF')}};

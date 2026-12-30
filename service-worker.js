@@ -1,8 +1,8 @@
 'use strict';
-const CACHE_NAME='softwaresoft-device-desk-v51';
+const CACHE_NAME='softwaresoft-device-desk-v52';
 const APP_SHELL=[
-  './','./index.html','./download.html','./feedback.html','./client.html','./client.css?v=portal3','./client.js?v=portal6','./manifest.webmanifest',
-  './style.css?v=20261229-3','./desk-layout.css?v=49','./glass.css?v=50','./catalog.js','./portal-config.js?v=20261229-1','./app.js?v=20261229-11',
+  './','./index.html','./download.html','./feedback.html','./client.html','./client.css?v=portal3','./client.js?v=portal7','./manifest.webmanifest',
+  './style.css?v=20261229-3','./desk-layout.css?v=49','./glass.css?v=50','./catalog.js','./portal-config.js?v=20261229-1','./app.js?v=20261229-12',
   './icon-192.png','./icon-512.png','./brand-mark.svg'
 ];
 self.addEventListener('install',event=>{
@@ -14,6 +14,9 @@ self.addEventListener('activate',event=>{
 self.addEventListener('fetch',event=>{
   const request=event.request,url=new URL(request.url);
   if(request.method!=='GET'||url.origin!==self.location.origin)return;
+  if(request.mode==='navigate'&&url.pathname.endsWith('/client.html')&&url.search){
+    event.respondWith(fetch(request,{cache:'no-store'}));return;
+  }
   if(url.pathname.endsWith('/firmware-feed.json')){
     event.respondWith((async()=>{
       try{const response=await fetch(request,{cache:'no-store'});if(response.ok){const cache=await caches.open(CACHE_NAME);await cache.put(request,response.clone())}return response}
