@@ -67,10 +67,21 @@ Deno.serve(async req => {
   const deviceHash=await hash(input.deviceToken), userId=auth.user.id;
   const {data:member,error:memberError}=await db.from('staff_members').select('user_id,username,role').eq('user_id',userId).maybeSingle();
   if(memberError)return json({error:'Could not check staff membership.'},503);
-  const {data:device,error:deviceError}=await db.from('staff_devices').select('id,user_id,name,status,approval_code,expires_at,permissions,last_seen_at').eq('token_hash',deviceHash).maybeSingle();
+  let {data:device,error:deviceError}=await db.from('staff_devices').select('id,user_id,name,status,approval_code,expires_at,permissions,last_seen_at').eq('token_hash',deviceHash).maybeSingle();
   if(deviceError)return json({error:'Could not check this device.'},503);
   if(device&&device.user_id!==userId)return json({error:'This device belongs to another login.'},403);
   if(input.action==='me'){
+    if(member?.role==='owner'&&!device){
+      const {data:enrolled,error}=await db.rpc('enroll_first_desk_owner_device',{
+        p_user:userId,p_hash:deviceHash,p_name:'First administrator device'
+      });
+      if(error)return json({error:'Could not check administrator device setup.'},503);
+      if(enrolled){
+        const result=await db.from('staff_devices').select('id,user_id,name,status,approval_code,expires_at,permissions,last_seen_at').eq('token_hash',deviceHash).maybeSingle();
+        if(result.error||!result.data)return json({error:'Could not verify administrator device.'},503);
+        device=result.data;
+      }
+    }
     if(!member){
       const {data:owner,error}=await db.from('staff_members').select('user_id').eq('role','owner').maybeSingle();
       return error?json({error:'Could not check administrator setup.'},503):json({state:'unregistered',ownerExists:!!owner});
