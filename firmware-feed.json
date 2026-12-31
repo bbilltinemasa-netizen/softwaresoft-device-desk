@@ -2,7 +2,7 @@
   "source": "Apple security releases + IPSW.me signed catalog",
   "sourceUrl": "https://support.apple.com/en-us/100100",
   "metadataUrl": "https://api.ipsw.me/v4/devices",
-  "checkedAt": "2026-12-31T06:38:05Z",
+  "checkedAt": "2026-12-31T19:56:50Z",
   "deviceCount": 174,
   "failedDeviceChecks": 0,
   "releases": [
