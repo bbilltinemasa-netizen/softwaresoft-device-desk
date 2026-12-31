@@ -97,7 +97,8 @@
   const node=(tag,attrs={},...children)=>el(tag,attrs,...children);
   const button=(label,fn,cls='ghost')=>btn(label,fn,cls);
   const recognitionClass=root.SpeechRecognition||root.webkitSpeechRecognition;
-  let panel=null,active=false,listening=false,recognizer=null,speaking=false,restartTimer=0,spokenId=0,greetOnStart=false;
+  const isIPad=/iPad/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  let panel=null,active=false,listening=false,recognizer=null,speaking=false,restartTimer=0,spokenId=0,greetOnStart=false,dictationMode=false,startTimer=0;
   let guided=false,step=0,filled=new Set(),pendingChoice=null;
   const steps=[
     ['customer','What is the client name?'],['contact','What is the client WhatsApp number, including country code?'],
@@ -264,7 +265,7 @@
   function reply(message){
     if(!panel)return;
     panel.querySelector('[data-voice-reply]').textContent=message;
-    if(!listening||!panel.querySelector('[data-voice-speak]').checked||!root.speechSynthesis||!root.SpeechSynthesisUtterance)return;
+    if((!listening&&!dictationMode)||!panel.querySelector('[data-voice-speak]').checked||!root.speechSynthesis||!root.SpeechSynthesisUtterance)return;
     speaking=true;const id=++spokenId;
     if(recognizer){try{recognizer.abort()}catch{}}
     root.speechSynthesis.cancel();
@@ -277,6 +278,7 @@
     if(!clean(text))return;
     panel.querySelector('[data-voice-heard]').textContent=clean(text);
     reply(execute(text));mount();drawRecent();
+    if(dictationMode)panel.querySelector('.voice-command input').focus();
   }
   function queueListen(){
     clearTimeout(restartTimer);
@@ -286,25 +288,38 @@
     if(!listening||speaking||doc.hidden||!recognitionClass)return;
     const r=new recognitionClass();recognizer=r;
     r.lang=panel.querySelector('[data-voice-lang]').value;r.continuous=false;r.interimResults=false;
-    r.onstart=()=>{if(greetOnStart){greetOnStart=false;reply('Soft Control Assistant is ready. What would you like to register? You can also ask for previous jobs or hours left.')}};
+    clearTimeout(startTimer);
+    startTimer=setTimeout(()=>{if(recognizer===r&&listening)offerDictation('Speech recognition did not start. Use keyboard dictation or open the desk in Safari.')},10000);
+    r.onstart=()=>{clearTimeout(startTimer);if(greetOnStart){greetOnStart=false;reply('Soft Control Assistant is ready. What would you like to register? You can also ask for previous jobs or hours left.')}};
     r.onresult=e=>{for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)runCommand(e.results[i][0].transcript)};
     r.onerror=e=>{
-      if(['not-allowed','service-not-allowed','audio-capture'].includes(e.error)){
-        stopListening();panel.querySelector('[data-voice-reply]').textContent='Microphone unavailable. Check browser permissions or type a command below.';
-      }
+      if(['not-allowed','service-not-allowed','audio-capture','network','language-not-supported'].includes(e.error))
+        offerDictation(e.error==='not-allowed'?'Microphone or speech permission was denied. Use Safari website settings or keyboard dictation.':
+          'The browser speech service is unavailable. Use keyboard dictation or open the desk in Safari.');
     };
-    r.onend=()=>{if(recognizer===r)recognizer=null;queueListen()};
+    r.onend=()=>{clearTimeout(startTimer);if(recognizer===r)recognizer=null;queueListen()};
     try{r.start();panel.querySelector('[data-voice-state]').textContent='Listening…'}
     catch{queueListen()}
   }
   function stopListening(){
-    listening=false;speaking=false;greetOnStart=false;spokenId++;clearTimeout(restartTimer);
+    listening=false;speaking=false;greetOnStart=false;spokenId++;clearTimeout(restartTimer);clearTimeout(startTimer);
     if(recognizer){try{recognizer.abort()}catch{}recognizer=null}
     root.speechSynthesis?.cancel();
-    if(panel){panel.querySelector('[data-voice-mic]').textContent='Start microphone';panel.querySelector('[data-voice-state]').textContent='Microphone off'}
+    if(panel){panel.querySelector('[data-voice-mic]').textContent='Enable microphone';panel.querySelector('[data-voice-state]').textContent='Microphone off'}
+  }
+  function offerDictation(message){
+    stopListening();dictationMode=true;
+    panel.querySelector('[data-voice-state]').textContent='Keyboard dictation ready';
+    panel.querySelector('[data-voice-reply]').textContent=message+' Tap the command field, then the microphone on your keyboard. Speak and tap Send.';
+    panel.querySelector('[data-voice-dictation-help]').hidden=false;
+  }
+  function useDictation(){
+    offerDictation('Keyboard dictation is ready.');
+    reply('What would you like to register? You can also ask for previous jobs or hours left.');
+    panel.querySelector('.voice-command input').focus();
   }
   function closeAssistant(){
-    stopListening();active=false;guided=false;pendingChoice=null;filled.clear();step=0;
+    stopListening();dictationMode=false;active=false;guided=false;pendingChoice=null;filled.clear();step=0;
     if(panel){
       panel.querySelector('[data-voice-heard]').textContent='';
       panel.querySelector('[data-voice-jobs]').replaceChildren();
@@ -314,8 +329,8 @@
   }
   function toggleMic(){
     if(listening){stopListening();return}
-    if(!recognitionClass){panel.querySelector('[data-voice-reply]').textContent='Speech recognition is unavailable in this browser. Use the typed command field or try Safari or Chrome.';return}
-    listening=true;greetOnStart=true;panel.querySelector('[data-voice-mic]').textContent='Stop microphone';startRecognition();
+    if(!recognitionClass){offerDictation('Speech recognition is unavailable in this browser.');return}
+    dictationMode=false;listening=true;greetOnStart=true;panel.querySelector('[data-voice-mic]').textContent='Stop microphone';startRecognition();
   }
   function open(){
     if(!canUse())return;
@@ -329,6 +344,10 @@
       const input=node('input',{type:'text',placeholder:'Type a command or answer','aria-label':'Voice assistant command',autocomplete:'off'});
       const command=node('form',{class:'voice-command'},input,node('button',{type:'submit'},'Send'));
       command.onsubmit=e=>{e.preventDefault();const v=input.value;input.value='';runCommand(v)};
+      const dictationHelp=node('div',{class:'voice-dictation-help','data-voice-dictation-help':'',hidden:!isIPad},
+        node('strong',{},'iPad keyboard dictation'),
+        node('p',{},'Tap Use keyboard dictation, then tap the microphone on the iPad keyboard. Speak your command and tap Send.'),
+        node('p',{},'If the keyboard microphone is missing, enable Dictation in Settings → General → Keyboard. For browser voice, open this desk in Safari and set its Website Settings → Microphone to Ask or Allow.'));
       panel=node('section',{class:'voice-panel',role:'region','aria-label':'Soft Control Assistant'},
         node('div',{class:'voice-panel-head'},node('strong',{},'🎙 SOFT CONTROL ASSISTANT'),close),
         node('p',{class:'muted'},'Speak naturally using the supported commands. Your browser may send audio to its speech service.'),
@@ -336,7 +355,7 @@
         node('label',{class:'voice-speak'},speak,' Read replies aloud'),
         node('p',{class:'voice-heard','data-voice-heard':''}),
         node('p',{class:'voice-reply','data-voice-reply':'',role:'status','aria-live':'polite'},'Say “register a phone” to start, or “help” for commands.'),
-        command,button('Show commands',()=>reply(execute('help'))),
+        command,button('Use keyboard dictation',useDictation),dictationHelp,button('Show commands',()=>reply(execute('help'))),
         node('details',{class:'voice-recent'},node('summary',{},'Recent jobs and time left'),node('div',{'data-voice-jobs':''})));
     }
     active=true;mount();drawRecent();
