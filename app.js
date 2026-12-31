@@ -118,7 +118,7 @@ function badge(s){return el('span',{class:'badge '+(['Awaiting parts','Unpaid'].
 function table(headers,rows){
   return el('div',{class:'table-wrap'},el('table',{},el('thead',{},el('tr',{},headers.map(h=>el('th',{},h)))),el('tbody',{},rows.map(row=>el('tr',{},row.map(c=>el('td',{},c)))))));
 }
-function openModal(title,body){$('modalTitle').textContent=title;$('modalBody').replaceChildren(body);if(!$('modal').open)$('modal').showModal()}
+function openModal(title,body){$('modalTitle').textContent=title;$('modalBody').replaceChildren(body);if(!$('modal').open)$('modal').showModal();window.DeskVoice?.mount()}
 function closeModal(){$('modal').close()}
 let sharePreviewUrl='',shareGeneration=0;
 function clearSharePreview(){shareGeneration++;if(sharePreviewUrl){URL.revokeObjectURL(sharePreviewUrl);sharePreviewUrl=''}}
@@ -1737,6 +1737,7 @@ if(window.DeviceDeskWorkspace){
     defaults:fresh().settings, getState:()=>state,
     onAccess:access=>{
       workspaceReady=false;
+      if(access.state!=='approved')window.DeskVoice?.close();
       if(access.state!=='approved'&&$('modal').open)closeModal();
       render();
     },
