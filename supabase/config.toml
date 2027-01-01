@@ -15,3 +15,6 @@ additional_redirect_urls = [
   "https://bbilltinemasa-netizen.github.io/softwaresoft-device-desk/",
   "https://bbilltinemasa-netizen.github.io/softwaresoft-device-desk/index.html"
 ]
+
+[functions.remote-services]
+verify_jwt = false
