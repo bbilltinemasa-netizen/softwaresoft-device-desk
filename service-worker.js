@@ -1,8 +1,8 @@
 'use strict';
-const CACHE_NAME='softwaresoft-device-desk-v71';
+const CACHE_NAME='softwaresoft-device-desk-v72';
 const APP_SHELL=[
   './','./index.html','./download.html','./feedback.html','./client.html','./client.css?v=portal3','./client.js?v=portal9','./manifest.webmanifest',
-  './brand-themes.css?v=1','./brand-themes.js?v=1','./brand-emerald.svg','./brand-cobalt.svg','./brand-amethyst.svg','./style.css?v=20261229-3','./desk-layout.css?v=71','./glass.css?v=50','./promotions.css?v=59','./promotions-ui.js?v=55','./promo-motion.js?v=57','./promotions.js?v=55','./promotions.html','./catalog.js','./portal-config.js?v=20261229-1','./workspace-sync.js?v=7','./app.js?v=20270104-29','./voice-assistant.js?v=2',
+  './brand-themes.css?v=2','./brand-themes.js?v=2','./brand-classic.svg','./brand-emerald.svg','./brand-cobalt.svg','./brand-amethyst.svg','./style.css?v=20261229-3','./desk-layout.css?v=71','./glass.css?v=50','./promotions.css?v=59','./promotions-ui.js?v=55','./promo-motion.js?v=57','./promotions.js?v=55','./promotions.html','./catalog.js','./portal-config.js?v=20261229-1','./workspace-sync.js?v=7','./app.js?v=20270104-29','./voice-assistant.js?v=2',
   './icon-192.png','./icon-512.png','./brand-mark.svg'
 ];
 self.addEventListener('install',event=>{

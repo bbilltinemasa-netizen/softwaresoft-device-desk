@@ -5,7 +5,8 @@
   const themes={
     emerald:{name:'Emerald',description:'Forest, jade and mint',color:'#25d58b',chrome:'#17251f'},
     cobalt:{name:'Cobalt',description:'Cobalt, sky and midnight',color:'#5895ff',chrome:'#18243a'},
-    amethyst:{name:'Amethyst',description:'Violet, lilac and plum',color:'#ac78ef',chrome:'#292035'}
+    amethyst:{name:'Amethyst',description:'Violet, lilac and plum',color:'#ac78ef',chrome:'#292035'},
+    classic:{name:'Classic S',description:'Green and silver ribbon',color:'#25d58b',chrome:'#17251f'}
   };
   let selected='emerald';
   try{const saved=root.localStorage.getItem(key);if(Object.hasOwn(themes,saved))selected=saved}catch{}

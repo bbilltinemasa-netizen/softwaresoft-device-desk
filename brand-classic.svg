@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Softwaresoft Classic ribbon S">
+  <defs>
+    <linearGradient id="green" x2=".8" y2="1"><stop stop-color="#a6e8b9"/><stop offset=".5" stop-color="#26945e"/><stop offset="1" stop-color="#10482e"/></linearGradient>
+    <linearGradient id="silver" x2=".8" y2="1"><stop stop-color="#fff"/><stop offset=".55" stop-color="#c7d4ce"/><stop offset="1" stop-color="#778d83"/></linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="#202a29"/>
+  <path d="M91 28C63 8 35 18 34 43c-2 20 13 28 32 33 9 3 12 7 9 13 18-10 20-23 3-32L56 46Z" fill="url(#green)"/>
+  <path d="M91 28C71 39 48 36 43 25c-5 4-8 9-9 15 8 15 32 15 48-1Z" fill="url(#green)" stroke="#6dc28c" stroke-width=".8"/>
+  <path d="M82 39C61 49 40 46 35 36c-2 5-2 10-1 15 10 13 31 11 42-1Z" fill="url(#green)" stroke="#509f70" stroke-width=".8"/>
+  <path d="M67 58c17 9 16 18 2 26L34 105c22 13 49 13 59-10 8-20-4-32-26-37Z" fill="url(#silver)"/>
+  <path d="M34 105c20-10 43-8 51 5 4-3 7-7 9-12-12-13-33-13-50-1Z" fill="url(#silver)" stroke="#e0e9e3" stroke-width=".8"/>
+  <path d="M44 97c20-10 40-6 50 3 2-5 3-10 2-15-13-11-31-10-43 1Z" fill="url(#silver)" stroke="#e0e9e3" stroke-width=".8"/>
+</svg>
