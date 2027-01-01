@@ -27,17 +27,18 @@
   <script>
     (()=>{const root=document.documentElement;const fit=()=>{const width=Math.max(1,window.innerWidth||root.clientWidth||360),height=Math.round(window.visualViewport?.height||window.innerHeight||640);root.dataset.screen=width<600?'phone':width<980?'tablet':'desktop';root.style.setProperty('--app-vw',width+'px');root.style.setProperty('--app-vh',height+'px')};fit();window.addEventListener('resize',fit,{passive:true});window.visualViewport?.addEventListener('resize',fit,{passive:true});window.addEventListener('orientationchange',()=>setTimeout(fit,120),{passive:true})})();
   </script>
+  <link rel="stylesheet" href="heartbeat.css?v=1">
 </head>
 <body class="desk-app">
   <div class="app-splash" id="appSplash" role="status" aria-live="polite" aria-label="Opening softwaresoft Device Desk">
-    <img class="splash-mark" data-brand-mark src="brand-emerald.svg" alt="Softwaresoft Emerald logo">
+    <img class="splash-mark" data-brand-mark src="brand-mark.svg" alt="Softwaresoft Incorporated Systems logo">
     <strong>softwaresoft</strong><span>INCORPORATED | SYSTEMS</span>
     <div class="splash-phone" aria-hidden="true"><i></i><b></b><em></em><small></small></div>
     <p>Preparing your workspace…</p>
   </div>
   <header class="topbar desk-topbar"><button id="menuToggle" class="desk-menu-toggle" type="button" aria-controls="deskSidebar" aria-expanded="false" aria-label="Open desk menu"><span aria-hidden="true">☰</span><span>Menu</span></button><button id="deskBack" class="desk-back" type="button" aria-label="Go to previous desk page" disabled><span aria-hidden="true">←</span><span>Back</span></button><div id="crumb">Workspace / Dashboard</div><button id="workspaceStatus" class="workspace-status" data-workspace-status type="button" aria-label="Open cloud sync settings">Cloud sync setup needed</button><div class="top-actions"><button id="quickFind" class="ghost" aria-label="Search catalog"><span class="wide-label">Search catalog</span><span class="compact-label">Search</span> <kbd>/</kbd></button><a class="linkbutton" href="download.html" aria-label="Install Device Desk on this phone"><span class="wide-label">Install on phone</span><span class="compact-label">Install</span></a></div></header>
   <aside class="sidebar" id="deskSidebar" aria-label="Desk menu">
-    <div class="identity"><img class="mark" data-brand-mark src="brand-emerald.svg" alt="Softwaresoft Emerald logo"><div><strong>softwaresoft</strong><small>INCORPORATED | SYSTEMS</small></div></div>
+    <div class="identity"><img class="mark" data-brand-mark src="brand-mark.svg" alt="Softwaresoft Incorporated Systems logo"><div><strong>softwaresoft</strong><small>INCORPORATED | SYSTEMS</small></div></div>
     <div class="product">Device Desk <span>WORKSPACE</span></div>
     <nav id="nav" aria-label="Main navigation"></nav>
     <div class="side-bottom"><span class="status-dot"></span> Shared workspace <small>Sync status appears in the header</small></div>
@@ -53,12 +54,13 @@
   <script src="portal-config.js?v=20261229-1"></script>
   <script src="workspace-sync.js?v=7"></script>
   <script src="promotions-ui.js?v=55"></script>
-  <script src="promo-motion.js?v=57"></script>
-  <script src="brand-themes.js?v=2"></script>
-  <script src="app.js?v=20270104-29"></script>
+  <script src="promo-motion.js?v=58"></script>
+  <script src="brand-themes.js?v=3"></script>
+  <script src="app.js?v=20270104-30"></script>
   <script src="voice-assistant.js?v=2"></script>
   <script>requestAnimationFrame(()=>setTimeout(()=>{const splash=document.getElementById('appSplash');if(!splash)return;splash.classList.add('splash-exit');setTimeout(()=>splash.remove(),360)},760));</script>
   <script>if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(()=>{}));</script>
+  <script src="heartbeat.js?v=1"></script>
 </body>
 </html>
 

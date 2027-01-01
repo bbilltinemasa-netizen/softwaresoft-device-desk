@@ -543,13 +543,25 @@ function whatsappDigits(value){
 function openReceiptWhatsApp(j,digits){
   window.open('https://wa.me/'+digits+'?text='+encodeURIComponent(receiptWhatsAppText(j)),'_blank','noopener,noreferrer');
 }
+// Draw the same minimal brand mark in exported PNG receipts and promotions.
+function drawSoftwaresoftMark(ctx,x,y,size){
+  ctx.save();ctx.translate(x,y);ctx.scale(size/128,size/128);
+  ctx.fillStyle='#f9f5ef';ctx.beginPath();ctx.roundRect(0,0,128,128,27);ctx.fill();
+  ctx.translate(23,21);ctx.scale(.22,.22);ctx.translate(-440,-320);
+  ctx.fillStyle='#00613e';
+  ctx.fill(new Path2D('M794 335 H600 C521 335 458 399 458 474 C458 531 497 570 555 575 H644 C668 575 685 560 685 544 C685 535 680 527 671 522 H729 C766 522 794 493 794 454 Z M458 707 H680 C745 707 795 658 795 596 C795 555 767 526 728 526 H716 C728 537 735 551 735 568 C735 602 707 627 668 627 H552 C536 627 523 617 520 601 C506 586 495 577 482 577 C468 586 458 601 458 621 Z'));
+  ctx.strokeStyle='#f9f5ef';ctx.lineWidth=25;ctx.lineCap='round';ctx.lineJoin='round';
+  ctx.stroke(new Path2D('M708 432 H602 C575 432 552 451 552 480 C552 506 570 523 600 523 H660 C698 523 718 544 718 567 C718 596 695 614 666 614 H551'));
+  ctx.fillStyle='#f9f5ef';ctx.beginPath();ctx.arc(708,432,34,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.arc(551,618,33,0,Math.PI*2);ctx.fill();ctx.restore();
+}
 function receiptImageBlob(j){
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');if(!ctx)return Promise.reject(new Error('Image canvas is unavailable.'));
   const chosen=promoDesignFor(j.receiptDesign||'emerald-signature'),accents={emerald:'#42d98a',ocean:'#68b7ff',sunset:'#ff9878',violet:'#c5a0ff',ivory:'#17633f'},accent=accents[chosen.palette]||accents.emerald;
   const width=1200,pad=82,inner=width-pad*2,hasPhoto=Boolean(j.intakePhoto),hasSignature=Boolean(j.signature?.length);canvas.width=width;canvas.height=1540+(hasPhoto?390:0)+(hasSignature?220:0);
   ctx.fillStyle='#edf2ee';ctx.fillRect(0,0,width,canvas.height);const round=(x,y,w,h,r,color)=>{ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=color;ctx.fill()};
   round(35,32,width-70,canvas.height-64,28,'#fff');const header=chosen.palette==='ocean'?'#10243b':chosen.palette==='sunset'?'#3d2025':chosen.palette==='violet'?'#2c1c45':'#153923';round(35,32,width-70,230,28,header);ctx.fillStyle=header;ctx.fillRect(35,150,width-70,112);if(chosen.layout==='editorial')round(35,32,20,canvas.height-64,10,accent);if(chosen.layout==='spotlight'){ctx.globalAlpha=.16;ctx.fillStyle=accent;ctx.beginPath();ctx.arc(width-120,160,150,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1}
-  ctx.fillStyle=accent;ctx.font='800 58px Segoe UI,Arial';ctx.fillText('S',pad,110);ctx.fillStyle='#effaf2';ctx.font='700 46px Segoe UI,Arial';ctx.fillText(state.settings.business||'softwaresoft',pad+82,106);
+  drawSoftwaresoftMark(ctx,pad,60,68);ctx.fillStyle='#effaf2';ctx.font='700 46px Segoe UI,Arial';ctx.fillText(state.settings.business||'softwaresoft',pad+82,106);
   ctx.fillStyle='#b9d8c3';ctx.font='600 22px Segoe UI,Arial';ctx.fillText('INCORPORATED | SYSTEMS',pad+82,148);ctx.fillStyle='#dce9df';ctx.font='600 20px Segoe UI,Arial';ctx.fillText('DEVICE DESK · SERVICE INTAKE',pad,215);
   ctx.fillStyle='#184f32';ctx.font='700 38px Segoe UI,Arial';ctx.fillText('Service intake receipt',pad,338);
   const rows=[['Receipt',j.receiptNumber||'—'],['Date received',j.date||today()],['Client',j.customer||'—'],['Device',j.model||'—'],['Requested service',jobServiceLabel(j)],['Agreed amount',invoiceMoney(j.labor,j.receiptCurrency||state.settings.currency)],['Deposit',invoiceMoney(j.deposit||0,j.receiptCurrency||state.settings.currency)],['Balance',invoiceMoney(Math.max(0,(j.labor||0)-(j.deposit||0)),j.receiptCurrency||state.settings.currency)],['Status',j.status||'Received']];let y=400;
@@ -701,8 +713,8 @@ function outcomeReceiptPng(j,o){
     const round=(x,y,w,h,r,color)=>{ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=color;ctx.fill()};
     round(36,30,width-72,height-60,30,'#ffffff');
     const header=design.palette==='ocean'?'#10243b':design.palette==='sunset'?'#3d2025':design.palette==='violet'?'#2c1c45':design.palette==='ivory'?'#19452f':'#202a29';round(36,30,width-72,230,30,header);ctx.fillStyle=header;ctx.fillRect(36,150,width-72,110);if(design.layout==='editorial'){ctx.fillStyle=brandAccent;ctx.fillRect(36,30,16,height-60)}if(design.layout==='spotlight'){ctx.globalAlpha=.13;ctx.fillStyle=brandAccent;ctx.beginPath();ctx.arc(width-110,150,155,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1}
-    ctx.fillStyle=brandAccent;ctx.font='700 58px Segoe UI, Arial, sans-serif';ctx.fillText('softwaresoft',pad,112);
-    ctx.fillStyle='#e4eae5';ctx.font='600 21px Segoe UI, Arial, sans-serif';ctx.fillText('INCORPORATED  |  SYSTEMS',pad,151);
+    drawSoftwaresoftMark(ctx,pad,59,75);ctx.fillStyle=brandAccent;ctx.font='700 46px Segoe UI, Arial, sans-serif';ctx.fillText('softwaresoft',pad+95,111);
+    ctx.fillStyle='#e4eae5';ctx.font='600 21px Segoe UI, Arial, sans-serif';ctx.fillText('INCORPORATED  |  SYSTEMS',pad+95,151);
     ctx.fillStyle='#aab5ad';ctx.font='600 20px Segoe UI, Arial, sans-serif';ctx.fillText('DEVICE DESK  ·  SERVICE OUTCOME',pad,213);
     ctx.fillStyle=colors.bar;ctx.fillRect(36,260,width-72,76);ctx.fillStyle=o.status==='Pending'?'#263019':'#ffffff';ctx.font='700 26px Segoe UI, Arial, sans-serif';ctx.fillText(statusLabel,pad,309);
     let y=404;
@@ -740,7 +752,7 @@ function outcomeDetail(j,o){
   const statusClass=o.status==='Completed'?'complete':o.status==='Pending'?'pending':'declined';
   const design=promoDesignFor(o.design||'emerald-signature'),ratingLink=o.status==='Completed'?serviceRatingLink(o):'';
   const sheet=el('section',{class:'outcome-receipt '+statusClass,'data-palette':design.palette,'data-layout':design.layout},
-    el('header',{class:'outcome-brand'},el('div',{class:'outcome-mark'},'softwaresoft'),el('div',{},el('strong',{},'INCORPORATED  |  SYSTEMS'),el('small',{},'DEVICE DESK · SERVICE OUTCOME'))),
+    el('header',{class:'outcome-brand'},el('img',{class:'outcome-mark',src:'brand-mark.svg',alt:'Softwaresoft logo'}),el('div',{},el('strong',{},'softwaresoft INCORPORATED  |  SYSTEMS'),el('small',{},'DEVICE DESK · SERVICE OUTCOME'))),
       el('div',{class:'outcome-status-band'},o.status==='Not available'?'DECLINED':String(o.status||'PENDING').toUpperCase()),
       el('div',{class:'outcome-content'},el('div',{class:'outcome-title'},el('div',{},el('h2',{},'Client outcome receipt'),el('p',{},'Service and payment details'))),
         el('div',{class:'outcome-details'},el('div',{},el('small',{},'CLIENT'),el('strong',{},o.customer||j.customer)),el('div',{},el('small',{},'DATE ISSUED'),el('strong',{},o.date||today())),el('div',{},el('small',{},'DEVICE'),el('strong',{},o.model||j.model)),el('div',{},el('small',{},'SERVICE'),el('strong',{},o.service||jobServiceLabel(j))),el('div',{},el('small',{},'RECEIPT NUMBER'),el('strong',{},o.number||'—')),el('div',{},el('small',{},'EXPECTED PICKUP'),el('strong',{},o.expectedPickupAt?new Date(o.expectedPickupAt).toLocaleString():'Not set')),el('div',{},el('small',{},'DEVICE HANDOVER'),el('strong',{},o.handoverStatus?(o.handoverStatus==='Collected'?'Collected by client · '+(o.handoverDate||'date not recorded'):'Returned to client · '+(o.handoverDate||'date not recorded')):'Awaiting handover record'))),
@@ -938,7 +950,7 @@ function promoCardCanvas(p,deviceImage){
   }
   if(layout==='editorial')round(112,118,12,1620,6,theme.accent);
   const markX=layout==='editorial'?154:112;
-  round(markX,118,100,100,28,theme.accent);ctx.fillStyle=palette==='ivory'?'#fffdf7':'#102219';ctx.font='800 63px Segoe UI,Arial';ctx.textAlign='center';ctx.fillText('S',markX+50,190);
+  drawSoftwaresoftMark(ctx,markX,118,100);
   ctx.textAlign='left';ctx.fillStyle=theme.text;ctx.font='700 34px Segoe UI,Arial';ctx.fillText((state.settings.business||'softwaresoft').toUpperCase(),markX+128,160);
   ctx.fillStyle=theme.muted;ctx.font='500 20px Segoe UI,Arial';ctx.fillText('INCORPORATED  |  SYSTEMS',markX+128,195);
   round(markX,270,225,48,24,theme.secondary);ctx.fillStyle=theme.text;ctx.font='700 19px Segoe UI,Arial';ctx.fillText('SERVICE UPDATE',markX+24,301);

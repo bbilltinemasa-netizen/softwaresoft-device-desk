@@ -30,8 +30,8 @@ window.PromoMotion=(()=>{
     else if(a.effect==='shine'){const x=(Math.sin(loop)+1)*420-220,g=ctx.createLinearGradient(x,0,x+210,0);g.addColorStop(0,rgba(accent,0));g.addColorStop(.5,rgba(accent,.13));g.addColorStop(1,rgba(accent,0));ctx.fillStyle=g;ctx.fillRect(x,0,210,H)}
     if(a.layout==='editorial'){ctx.fillStyle=rgba(accent,.65);ctx.fillRect(25,730,3,350)}
     if(a.layout==='gallery'){ctx.strokeStyle=rgba(accent,.25);ctx.lineWidth=1;rounded(ctx,45,125,630,590,30);ctx.stroke()}
-    ctx.fillStyle=accent;ctx.font='700 19px Arial,sans-serif';ctx.textAlign='left';ctx.fillText((p.business||'softwaresoft').toUpperCase(),46,63,560);
-    ctx.fillStyle='#e1eee5';ctx.font='500 13px Arial,sans-serif';ctx.fillText('INCORPORATED | SYSTEMS',46,87);ctx.fillStyle=accent;ctx.fillRect(46,105,84+12*Math.sin(loop),2);
+    if(typeof drawSoftwaresoftMark==='function')drawSoftwaresoftMark(ctx,46,39,56);ctx.fillStyle=accent;ctx.font='700 19px Arial,sans-serif';ctx.textAlign='left';ctx.fillText((p.business||'softwaresoft').toUpperCase(),114,63,500);
+    ctx.fillStyle='#e1eee5';ctx.font='500 13px Arial,sans-serif';ctx.fillText('INCORPORATED | SYSTEMS',114,87);ctx.fillStyle=accent;ctx.fillRect(46,105,84+12*Math.sin(loop),2);
     ctx.save();ctx.translate(W/2,420);const wave=Math.sin(t),motion=a.motion||'tilt';
     if(motion==='float'){ctx.translate(0,-10*wave);ctx.rotate(.035*wave)}
     else if(motion==='pulse'){ctx.scale(1+.035*wave,1+.035*wave);ctx.rotate(.015*wave)}

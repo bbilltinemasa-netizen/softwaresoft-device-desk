@@ -8,8 +8,8 @@
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://bbilltinemasa-netizen.github.io/softwaresoft-device-desk/download.html">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
-  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Device Desk">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -24,6 +24,7 @@
     .install-help{margin-top:16px;padding:14px 16px;border:1px solid #567260;border-radius:12px;background:#20372b;color:#e4f0e6}.install-help[hidden]{display:none}.install-help strong{display:block;margin-bottom:4px}.platforms{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:34px}.platform{padding:18px;border:1px solid #394740;border-radius:14px;background:#ffffff06}.platform h2{margin:0;color:#eaf2eb;font-size:14px;letter-spacing:.3px}.platform p{margin:8px 0 0;color:#adbbb1;font-size:13px}.platform b{color:#e7efe8}.promise{margin-top:20px;padding:14px 16px;border-left:3px solid var(--green);border-radius:4px 10px 10px 4px;background:#ffffff07;color:#bdc9c0;font-size:13px}.foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:22px;color:#99a89e;font-size:12px}.foot a{color:#b9d7c0;text-decoration:none}.foot a:hover{text-decoration:underline}
     @media(max-width:600px){body{padding:12px;align-items:start}.brand{padding:16px 18px}.content{padding:25px 20px}.platforms{grid-template-columns:1fr;gap:10px}.foot{align-items:flex-start;flex-direction:column}.button,.secondary{width:100%}}
   </style>
+  <link rel="stylesheet" href="heartbeat.css?v=1">
 </head>
 <body>
   <main class="layout">
@@ -42,6 +43,7 @@
           <section class="platform"><h2>iPhone · Safari</h2><p>Open this page in Safari, tap <b>Share</b>, choose <b>Add to Home Screen</b>, turn on <b>Open as Web App</b> if shown, then tap <b>Add</b>.</p></section>
           <section class="platform"><h2>Android · Chrome</h2><p>Tap <b>Install Device Desk</b>. If Chrome doesn’t show an install prompt, open the <b>⋮</b> menu and choose <b>Install app</b> or <b>Add to Home screen</b>.</p></section>
         </div>
+        <div class="actions" style="margin-top:20px"><a class="secondary" href="brand-mark.svg" download="Softwaresoft-Logo.svg">Download logo (SVG)</a><a class="secondary" href="logo-1024.png" download="Softwaresoft-Logo.png">Download logo (PNG)</a></div>
         <div class="promise"><b>Browser app, not a phone APK.</b> Your records are saved on this device and browser profile. They don’t automatically sync to staff devices.</div>
         <footer class="foot"><span>Smart Solutions, Seamless Systems.</span><a href="index.html">Back to the online desk →</a></footer>
       </div>
@@ -64,5 +66,6 @@
     });
     if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(()=>{}));
   </script>
+  <script src="heartbeat.js?v=1"></script>
 </body>
 </html>

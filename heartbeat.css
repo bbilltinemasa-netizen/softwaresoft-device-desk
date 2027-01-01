@@ -1,0 +1,4 @@
+.heartbeat-mark{animation:soft-heartbeat 1.35s ease-in-out infinite;transform-origin:center}
+@keyframes soft-heartbeat{0%,24%,49%,100%{transform:scale(1)}10%{transform:scale(1.065)}34%{transform:scale(1.035)}}
+@media(prefers-reduced-motion:reduce){.heartbeat-mark{animation:none!important}}
+.outcome-brand img.outcome-mark{display:block;width:54px;height:54px;flex:none;border-radius:13px;object-fit:contain;background:none}

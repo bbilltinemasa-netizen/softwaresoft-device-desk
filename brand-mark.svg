@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Softwaresoft Emerald mark">
-  <rect width="128" height="128" rx="28" fill="#102920"/>
-  <path d="M25 43 78 13 104 28 51 58 51 70 76 84 50 99 25 84Z" fill="#08784d"/>
-  <path d="M25 43 78 13 104 28 51 58Z" fill="#25d58b"/>
-  <path d="M78 13 104 28 104 42 78 27Z" fill="#a0f0c4"/>
-  <path d="M76 43 104 59 104 85 51 115 25 100 78 70 78 62 53 48Z" fill="#19b875"/>
-  <path d="M25 100 51 115 104 85 104 73 51 103Z" fill="#08784d"/>
-  <path d="M76 43 104 59 78 74 78 62 53 48Z" fill="#69e9a9"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Softwaresoft Incorporated Systems">
+  <rect width="128" height="128" rx="27" fill="#f9f5ef"/>
+  <g transform="translate(23 21) scale(.22) translate(-440 -320)">
+    <path fill="#00613e" d="M794 335 H600 C521 335 458 399 458 474 C458 531 497 570 555 575 H644 C668 575 685 560 685 544 C685 535 680 527 671 522 H729 C766 522 794 493 794 454 Z M458 707 H680 C745 707 795 658 795 596 C795 555 767 526 728 526 H716 C728 537 735 551 735 568 C735 602 707 627 668 627 H552 C536 627 523 617 520 601 C506 586 495 577 482 577 C468 586 458 601 458 621 Z"/>
+    <path d="M708 432 H602 C575 432 552 451 552 480 C552 506 570 523 600 523 H660 C698 523 718 544 718 567 C718 596 695 614 666 614 H551" fill="none" stroke="#f9f5ef" stroke-width="25" stroke-linecap="round"/>
+    <circle cx="708" cy="432" r="34" fill="#f9f5ef"/>
+    <circle cx="551" cy="618" r="33" fill="#f9f5ef"/>
+  </g>
 </svg>
