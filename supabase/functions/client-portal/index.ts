@@ -55,6 +55,8 @@ Deno.serve(async (request) => {
   }
 
   if (input.action !== 'sync') return json({ error: 'Unknown action.' }, 400);
+  const internalBearer=request.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1]||'';
+  if(!equalSecret(internalBearer,serviceKey))return json({error:'Staff workspace authorization required.'},403);
   const adminKey = typeof input.adminKey === 'string' ? input.adminKey : '';
   if (!equalSecret(adminKey, Deno.env.get('PORTAL_ADMIN_KEY') || '')) return json({ error: 'Staff sync key is incorrect.' }, 401);
   if (typeof input.enabled !== 'boolean' || !input.payload || typeof input.payload !== 'object' || Array.isArray(input.payload)) return json({ error: 'Invalid portal data.' }, 400);
