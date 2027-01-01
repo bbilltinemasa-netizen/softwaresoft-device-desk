@@ -51,7 +51,7 @@ function save(){
     localStorage.setItem(storageKey,JSON.stringify(state));storageOK=true;workspaceSync?.schedule();queuePortalSync();return true;
   }catch{storageOK=false;toast('Browser storage unavailable. Export a backup before closing.');return false}
 }
-function applyTheme(){const theme=state.settings.theme==='light'?'light':'dark';document.documentElement.dataset.theme=theme;document.querySelector('meta[name="theme-color"]')?.setAttribute('content',theme==='light'?'#f3f6f3':'#202a29')}
+function applyTheme(){const theme=state.settings.theme==='light'?'light':'dark';document.documentElement.dataset.theme=theme;document.querySelector('meta[name="theme-color"]')?.setAttribute('content',theme==='light'?'#f3f6f3':'#202a29');window.BrandThemes?.apply()}
 function el(tag,attrs={},...children){
   const n=document.createElement(tag);
   for(const [k,v] of Object.entries(attrs)){
@@ -1591,6 +1591,7 @@ function settingsView(){
   appearanceForm.onsubmit=e=>{e.preventDefault();state.settings.theme=appearance.value;applyTheme();if(save())toast('Appearance saved')};
   return el('div',{class:'settings-grid'},heading('Settings','Manage your workspace and access.'),
     workspaceSyncPanel(),staffSettingsPanel(),workspaceSync?.can('business')?panel('Business details',settingsForm):panel('Appearance',appearanceForm),
+    window.BrandThemes?panel('Brand themes',window.BrandThemes.panel()):null,
     panel('Pickup reminders',pickupSettings),workspaceSync?.can('backup')?panel('Backup and restore',el('div',{},el('p',{class:'lead'},'Backups contain customer and business records. Keep them in a private location. Restoring replaces this browser’s workspace.'),
       el('div',{class:'form-actions'},btn('Export backup',downloadBackup,'ghost'),btn('Restore backup',()=>$('restoreInput').click())))):null);
 }
