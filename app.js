@@ -13,6 +13,7 @@ const handoverKinds=['Collected','Returned'];
 const serviceGroups=[
   {name:'Account and device access',items:[['FRP service','Android account lock service request'],['MDM service','Mobile device management service request'],['iCloud bypass service','Apple account lock service request'],['iCloud creation service','Help creating an iCloud account']]},
   {name:'Connectivity and checks',items:[['Network unlock service','Check eligibility and record a network unlock request'],['IMEI check service','Device identifier and status check'],['Phone diagnostics','General device inspection and fault diagnosis']]},
+  {name:'Remote services',items:[['Instant remote service','Submit a remote-service request for administrator review']]},
   {name:'Data and software',items:[['File transfer service','Move client-authorized files between devices'],['Data backup service','Back up client-authorized device data'],['Software update service','Update or restore device software']]}
 ];
 const serviceTypes=[...serviceGroups.flatMap(g=>g.items.map(x=>x[0])),'Other / custom service'];
@@ -68,6 +69,7 @@ const paths={
   Dashboard:'M3 3h8v8H3z M13 3h8v5h-8z M13 10h8v11h-8z M3 13h8v8H3z',
   'Phone catalog':'M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z M10 18h4',
   'Repair jobs':'M14 6a5 5 0 0 0-6 6L3 17l4 4 5-5a5 5 0 0 0 6-6l-3 3-4-4z',
+  'Client section':'M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M4 21v-2a8 8 0 0 1 16 0v2z',
   Services:'M4 5h16v3H4z M4 11h16v3H4z M4 17h10v3H4z',
   'Collection log':'M4 4h16v4H4z M6 8v12h12V8 M9 12h6 M9 16h6',
   'Service calendar':'M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4 M8 14h2 M14 14h2 M8 18h2',
@@ -103,7 +105,7 @@ function goDeskBack(){
   if(previous){current=previous.name;jobRegisterFilter=previous.filter;render();window.scrollTo(0,0)}
 }
 function nav(){
-  $('nav').replaceChildren(...Object.keys(paths).map(name=>{
+  $('nav').replaceChildren(...Object.keys(paths).filter(name=>name!=='Client section'||workspaceSync?.can('client-section')).map(name=>{
     const b=el('button',{type:'button',class:'navitem'+(current===name?' active':''),onclick:()=>navigate(name)},icon(name),name);
     if(current===name)b.setAttribute('aria-current','page');return b;
   }));
@@ -259,7 +261,7 @@ function jobForm(job,service=''){
   },'Review and sign'));
 }
 function servicesView(){
-  const groups=serviceGroups.map(group=>panel(group.name,el('div',{class:'quick-grid'},group.items.map(([name,description])=>el('div',{class:'quick-card service-tile'},icon('Services'),el('strong',{},name),el('small',{},description),btn('Start this service',()=>jobForm(null,name),'subtle'))))));
+  const groups=serviceGroups.map(group=>panel(group.name,el('div',{class:'quick-grid'},group.items.map(([name,description])=>el('div',{class:'quick-card service-tile'},icon('Services'),el('strong',{},name),el('small',{},description),btn('Start this service',()=>name==='Instant remote service'?(canClientSection()?navigate('Client section'):toast('Ask the administrator for client-section access.')):jobForm(null,name),'subtle'))))));
   const custom=el('div',{class:'quick-card service-tile'},icon('Services'),el('strong',{},'Other / custom service'),el('small',{},'Describe any service you provide and set its price on the job.'),btn('Start custom service',()=>jobForm(null,'Other / custom service'),'subtle'));
   return el('div',{},heading('Services','Choose the service first, then register the client, device, price and signed receipt.',btn('+ Custom service',()=>jobForm(null,'Other / custom service'))),
     el('div',{class:'notice'},'Each service opens the upgraded job form with the service selected. You can still set the amount, deposit, device, client, photos, notes and status.'),...groups,panel('More services',el('div',{class:'quick-grid'},custom)));
@@ -361,6 +363,7 @@ function receiptWhatsAppText(j){
     'Balance: '+invoiceMoney(Math.max(0,j.labor-deposit),currency),'Status: '+(j.status||'')].join('\n');
 }
 const clientViewLimit=10;
+function canClientSection(){return Boolean(workspaceSync?.can('client-section'))}
 function clientViewEnabled(j){return j.clientViewEnabled===true}
 function enabledClientViewCount(){return state.jobs.filter(clientViewEnabled).length}
 const publicClientPage='https://bbilltinemasa-netizen.github.io/softwaresoft-device-desk/client.html';
@@ -402,7 +405,7 @@ async function portalRequest(body){
   }catch(e){if(e.name==='AbortError')throw Error('Cloud connection timed out. Check the internet and try again.');throw e}finally{clearTimeout(timeout)}
 }
 async function refreshPortalCounts(){
-  if(!adminUnlocked||!workspaceSync?.can('jobs')||document.visibilityState==='hidden')return;
+  if(!adminUnlocked||!workspaceSync?.can('client-section')||document.visibilityState==='hidden')return;
   let changed=false,retry=false;
   for(const j of state.jobs.filter(clientViewEnabled)){
     if(!j.clientPortalToken){retry=true;continue}
@@ -421,7 +424,7 @@ async function refreshPortalCounts(){
 let portalLastError='';
 function portalConnection(j){
   if(!clientViewEnabled(j))return {state:'off',label:'Client view off'};
-  if(!workspaceSync?.can('jobs'))return {state:'setup',label:'Staff permission needed'};
+  if(!workspaceSync?.can('client-section'))return {state:'setup',label:'Staff permission needed'};
   return portalConnections.get(j.id)||{state:'checking',label:'Checking live connection…'};
 }
 function setPortalConnection(j,stateName,label,error=''){
@@ -429,7 +432,7 @@ function setPortalConnection(j,stateName,label,error=''){
   for(const n of document.querySelectorAll('[data-portal-status]'))if(n.dataset.portalStatus===j.id){n.textContent=label;n.dataset.state=stateName;n.title=error||label}
 }
 async function syncClientPortal(j,enabled=clientViewEnabled(j),quiet=false){
-  if(!workspaceSync?.can('jobs')){portalLastError='Administrator permission to manage jobs is required.';setPortalConnection(j,'setup','Staff permission needed',portalLastError);if(!quiet)toast(portalLastError);return false}
+  if(!workspaceSync?.can('jobs')||!workspaceSync?.can('client-section')){portalLastError='Administrator permission to manage jobs is required.';setPortalConnection(j,'setup','Staff permission needed',portalLastError);if(!quiet)toast(portalLastError);return false}
   const previous=portalWrites.get(j.id)||Promise.resolve();
   const task=previous.catch(()=>{}).then(async()=>{
     setPortalConnection(j,'checking','Connecting to cloud…');
@@ -447,7 +450,7 @@ async function syncClientPortal(j,enabled=clientViewEnabled(j),quiet=false){
 }
 function queuePortalSync(){
   if(workspaceSync&&!workspaceReady&&['syncing','conflict','waiting'].includes(workspaceSync.getStatus().state))return;
-  if(!adminUnlocked||!workspaceSync?.can('jobs')||!state.jobs.some(clientViewEnabled))return;
+  if(!adminUnlocked||!workspaceSync?.can('client-section')||!workspaceSync?.can('jobs')||!state.jobs.some(clientViewEnabled))return;
   if(portalSyncBusy){portalSyncPending=true;return}clearTimeout(portalSyncTimer);
   portalSyncTimer=setTimeout(async()=>{if(!adminUnlocked)return;portalSyncBusy=true;
     try{for(const j of state.jobs.filter(clientViewEnabled)){
@@ -471,16 +474,20 @@ function clientConnectionError(error){
     el('div',{class:'form-actions'},btn('Settings',()=>{closeModal();navigate('Settings')},'ghost'),btn('Close',closeModal,'subtle'))));
 }
 async function openClientView(j){
+  if(!canClientSection()){toast('Administrator permission for the client section is required.');return}
   if(!clientViewEnabled(j)){toast('Enable this client view first.');return}
   try{const link=await verifiedClientLink(j);save();openModal('Client progress page',el('div',{},el('p',{class:'muted'},'Open the verified private page for this device.'),el('a',{class:'linkbutton',href:link,target:'_blank',rel:'noopener noreferrer'},'Open private page')));render()}catch(error){clientConnectionError(error)}
 }
 async function shareClientView(j){
+  if(!canClientSection()){toast('Administrator permission for the client section is required.');return}
   if(!clientViewEnabled(j)){toast('Enable this client view first.');return}
   try{const link=await verifiedClientLink(j);save();openWhatsAppShare({title:'Share client progress link',number:j.contact||'',trackingUrl:link,message:'Hello '+(j.customer||'')+', your private '+(j.model||'device')+' service progress page is ready. Open this link to follow updates: '+link});render()}catch(error){clientConnectionError(error)}
 }
 async function shareOrEnableClientTracking(j){
+  if(!canClientSection()){toast('Administrator permission for the client section is required.');return}
   if(!workspaceSync?.can('jobs')){toast('Administrator permission to manage jobs is required.');return}
   const wasEnabled=clientViewEnabled(j);
+  if(!wasEnabled&&workspaceSync?.getAccess().role!=='owner'){toast('Ask the administrator to authorize this client link.');return}
   if(!wasEnabled&&enabledClientViewCount()>=clientViewLimit){toast('All 10 client views are in use. Turn off another view first.');return}
   try{
     const link=await verifiedClientLink(j);
@@ -491,6 +498,8 @@ async function shareOrEnableClientTracking(j){
   }catch(error){clientConnectionError(error)}
 }
 async function toggleClientView(j){
+  if(workspaceSync?.getAccess().role!=='owner'){toast('Only the administrator can change client access.');return}
+  if(!canClientSection()){toast('Administrator permission for the client section is required.');return}
   const previous=j.clientViewEnabled,next=!clientViewEnabled(j);
   if(next&&enabledClientViewCount()>=clientViewLimit){toast('Client view limit reached: turn off another client view before enabling this one.');return}
   if(!workspaceSync?.can('jobs')&&(next||j.clientPortalToken)){toast('Administrator permission to manage jobs is required.');return}
@@ -500,6 +509,7 @@ async function toggleClientView(j){
   if($('modal').open)closeModal();render();toast(next?'Live client view connected':'Client view turned off');
 }
 function clientUpdateForm(j){
+  if(!canClientSection()){toast('Administrator permission for the client section is required.');return}
   const message=el('textarea',{maxlength:1200,placeholder:'Write a clear update for this client, such as parts ordered or current service progress.'}),error=el('p',{class:'muted',role:'alert'});
   const f=el('form',{},el('p',{class:'notice'},j.customer+' · '+j.model+' · '+jobServiceLabel(j)),el('div',{class:'field'},el('label',{},'Message for client',message)),el('p',{class:'muted'},'The update appears in this job’s local client view and opens a WhatsApp message for you to send.'),error,el('div',{class:'form-actions'},btn('Cancel',closeModal,'ghost'),el('button',{type:'submit'},'Save and open WhatsApp')));
   f.onsubmit=e=>{e.preventDefault();const text=message.value.trim();if(!text){error.textContent='Enter an update for the client.';return}const old=j.clientUpdates||[],entry={message:text,date:today(),at:new Date().toISOString()};j.clientUpdates=[...old,entry];if(!save()){j.clientUpdates=old;error.textContent='Could not save this update in the browser.';return}render();openWhatsAppShare({title:'Share client update',number:j.contact||'',message:'Hello '+j.customer+',\n\nDevice Desk update for '+j.model+'\nService: '+jobServiceLabel(j)+'\nCurrent status: '+j.status+'\n\n'+text+'\n\nReceipt: '+(j.receiptNumber||'—')})};
@@ -766,7 +776,7 @@ function outcomeDetail(j,o){
     o.photo?btn('Share / save photo',()=>sharePhoto(o.photo,'completed-'+o.number),'ghost'):null,
     ['Completed','Not available'].includes(o.status)?btn(o.handoverStatus?'Update device handover':(o.status==='Completed'?'Record client collection':'Record device return'),()=>recordHandover(j,o),'subtle'):null,
     o.status==='Completed'&&!o.handoverStatus?btn('WhatsApp pickup reminder',()=>openPickupWhatsApp(j,o),'ghost'):null,
-    btn('Open client view',()=>openClientView(j),'subtle'),btn('Share client link',()=>shareClientView(j),'ghost'),btn(clientViewEnabled(j)?'Turn off client view':'Enable client view',()=>toggleClientView(j),'ghost'),btn('Send client update',()=>clientUpdateForm(j),'ghost'),btn('Staff controls',()=>issueOutcome(j),'ghost')),el('p',{class:'muted outcome-share-hint'},'The private progress link opens the client’s view on their phone. Completed and declined outcomes still use the receipt sharing flow.')));
+    ...(canClientSection()?[btn('Open client view',()=>openClientView(j),'subtle'),btn('Share client link',()=>shareClientView(j),'ghost'),btn(clientViewEnabled(j)?'Turn off client view':'Enable client view',()=>toggleClientView(j),'ghost'),btn('Send client update',()=>clientUpdateForm(j),'ghost')]:[]),btn('Staff controls',()=>issueOutcome(j),'ghost')),el('p',{class:'muted outcome-share-hint'},'The private progress link opens the client’s view on their phone. Completed and declined outcomes still use the receipt sharing flow.')));
 }
 async function deleteJob(j){
   const invoiceCount=state.invoices.filter(i=>i.jobId===j.id).length,receiptCount=j.outcomes?.length||0;
@@ -839,14 +849,14 @@ function jobActionMenu(j){
       ['Receipt design','Choose a fresh look for the intake receipt',()=>{j.receiptDesign=randomPromoDesign(j.receiptDesign||'emerald-signature').id;if(save()){receiptDetail(j);toast('Receipt design generated')}}],
       ...(j.outcomes?.length?[['Latest outcome receipt','View or share the latest result',()=>outcomeDetail(j,j.outcomes.at(-1))]]:[]),
       ['Invoice','Create or open the service invoice',()=>invoiceForm(j)]]),
-    group('Client communication',[
+    ...(canClientSection()?[group('Client communication',[
       ['Send tracking link','Enable live progress and prepare the client’s WhatsApp chat',()=>shareOrEnableClientTracking(j)],
       ...(!finishedStatuses.includes(j.status)&&j.status!=='In repair'?[['Accept service','Mark this job in repair and update the client page',()=>acceptService(j)]]:[]),
       ...(!finishedStatuses.includes(j.status)?[['Update progress','Change the current stage and add a client message',()=>updateServiceProgress(j)]]:[]),
       ['Client view','Open the client progress page',()=>openClientView(j)],
       ['Share client link','Send progress through WhatsApp',()=>shareClientView(j)],
       ['Send client update','Write a message for the client',()=>clientUpdateForm(j)],
-      [clientViewEnabled(j)?'Turn off client view':'Enable client view','Control access to this job',()=>toggleClientView(j)]]),
+      [clientViewEnabled(j)?'Turn off client view':'Enable client view','Control access to this job',()=>toggleClientView(j)]])]:[]),
     group('Job management',[
       ['Edit job','Change service details or status',()=>jobForm(j)],
       ['Delete job','Remove the saved job and linked records',()=>deleteJob(j),'danger-action']])));
@@ -864,9 +874,9 @@ function jobCards(jobs,compact=false){
     el('p',{class:'job-card-service'},jobServiceLabel(j)),serviceTimerBar(j),
     el('div',{class:'approval-actions','data-approval-actions':j.id,hidden:serviceTiming(j).tone!=='approval'},
       el('strong',{},'Administrator decision required'),el('div',{class:'job-card-actions'},btn('Approve completion',()=>issueOutcome(j,'Completed'),'desk-primary'),btn('Decline service',()=>issueOutcome(j,'Not available'),'danger'))),
-    el('div',{class:'job-card-foot'},el('div',{class:'portal-indicators'},el('span',{class:'job-view-count','data-portal-count':j.id},String(Number(j.clientViewViews)||0)+' views'),
-      el('span',{class:'portal-status','data-portal-status':j.id,'data-state':portalConnection(j).state,title:portalConnection(j).error||''},portalConnection(j).label)),
-      el('div',{class:'job-card-actions'},btn('Intake receipt',()=>receiptDetail(j),'ghost'),btn('Issue receipt',()=>issueOutcome(j),'desk-primary'),!finishedStatuses.includes(j.status)&&j.status!=='In repair'?btn('Accept service',()=>acceptService(j),'subtle'):null,!finishedStatuses.includes(j.status)?btn('Update progress',()=>updateServiceProgress(j),'subtle'):null,btn('Client tracking',()=>shareOrEnableClientTracking(j),'subtle'),btn('More',()=>jobActionMenu(j),'ghost'))))));
+    el('div',{class:'job-card-foot'},canClientSection()?el('div',{class:'portal-indicators'},el('span',{class:'job-view-count','data-portal-count':j.id},String(Number(j.clientViewViews)||0)+' views'),
+      el('span',{class:'portal-status','data-portal-status':j.id,'data-state':portalConnection(j).state,title:portalConnection(j).error||''},portalConnection(j).label)):null,
+      el('div',{class:'job-card-actions'},btn('Intake receipt',()=>receiptDetail(j),'ghost'),btn('Issue receipt',()=>issueOutcome(j),'desk-primary'),!finishedStatuses.includes(j.status)&&j.status!=='In repair'?btn('Accept service',()=>acceptService(j),'subtle'):null,!finishedStatuses.includes(j.status)?btn('Update progress',()=>updateServiceProgress(j),'subtle'):null,canClientSection()?btn('Client tracking',()=>shareOrEnableClientTracking(j),'subtle'):null,btn('More',()=>jobActionMenu(j),'ghost'))))));
 }
 function jobsView(){
   const q=el('input',{type:'search',placeholder:'Search device, client or service','aria-label':'Search jobs'}),s=el('select',{'aria-label':'Filter jobs'},[...new Set(['All','Active','Ready','Overdue',...statuses])].map(x=>el('option',{value:x},x==='All'?'All jobs':x))),list=el('div');
@@ -1465,7 +1475,7 @@ function workspaceSyncPanel(){
     el('div',{class:'form-actions'},btn('Sign out',staffSignOut,'ghost')),
     el('div',{class:'form-actions'},btn('Sync now',()=>workspaceSync?.sync(),'subtle'),btn('Review conflicts',workspaceConflictReview,'ghost'))));
 }
-const staffPermissions=[['jobs','Jobs and client tracking'],['invoices','Invoices'],['promotions','Promotions'],['business','Business settings'],['inventory','Inventory'],['backup','Backup and restore']];
+const staffPermissions=[['jobs','Jobs'],['client-section','Client section and private tracking'],['invoices','Invoices'],['promotions','Promotions'],['business','Business settings'],['inventory','Inventory'],['backup','Backup and restore']];
 function permissionFields(initial=[]){
   const checks=staffPermissions.map(([key,label])=>({key,box:el('input',{type:'checkbox',checked:initial.includes(key)}),label}));
   return {node:el('div',{class:'permission-list'},checks.map(({box,label})=>el('label',{},box,' '+label))),values:()=>checks.filter(x=>x.box.checked).map(x=>x.key)};
@@ -1713,7 +1723,8 @@ function render(){
     document.body.classList.add('admin-locked');$('nav').replaceChildren();$('crumb').textContent='Workspace / Staff access';
     $('main').replaceChildren(staffAccessView());return;
   }
-  timerPainters=[];applyTheme();if(!adminUnlocked){document.body.classList.add('admin-locked');$('nav').replaceChildren();$('crumb').textContent='Workspace / Locked';$('main').replaceChildren(adminUnlockView());return}document.body.classList.remove('admin-locked');nav();const views={'Dashboard':dashboard,'Phone catalog':catalogView,'Services':servicesView,'Repair jobs':jobsView,'Service calendar':serviceCalendarView,'Collection log':collectionLogView,'Promotion services':promosView,'Invoices':invoicesView,'Update resources':resourcesView,'Settings':settingsView};
+  if(current==='Client section'&&!canClientSection())current='Dashboard';
+  timerPainters=[];applyTheme();if(!adminUnlocked){document.body.classList.add('admin-locked');$('nav').replaceChildren();$('crumb').textContent='Workspace / Locked';$('main').replaceChildren(adminUnlockView());return}document.body.classList.remove('admin-locked');nav();const views={'Dashboard':dashboard,'Client section':clientSectionView,'Phone catalog':catalogView,'Services':servicesView,'Repair jobs':jobsView,'Service calendar':serviceCalendarView,'Collection log':collectionLogView,'Promotion services':promosView,'Invoices':invoicesView,'Update resources':resourcesView,'Settings':settingsView};
   const view=views[current]();$('main').replaceChildren(view);
   if(!storageOK)$('main').prepend(el('div',{class:'notice'},'Browser storage could not be read or saved. Export a backup before closing.'));
 }

@@ -276,6 +276,12 @@
         return equal(a,b) || can(permission);
       });
     }
+    function redactClient(value) {
+      const copy=clone(value);
+      if(!copy||can('client-section'))return copy;
+      for(const job of copy.jobs||[])for(const field of ['clientPortalToken','clientViewEnabled','clientViewViews','clientViewLastViewedAt'])delete job[field];
+      return copy;
+    }
     async function perform(resolutions = {}) {
       if(suspended)return;
       if (!options.allowed()) { report('setup', 'Cloud sync setup needed'); return; }
@@ -284,7 +290,7 @@
       if (options.editing()) { report('waiting', 'Sync waits until editing is finished'); return; }
       report('syncing', 'Syncing workspace…');
       try {
-        const base = await baseAccess();
+        const base = redactClient(await baseAccess());
         for (let attempt = 0; attempt < 4; attempt++) {
           if (suspended) return;
           if (!options.allowed() || options.editing()) { pending = true; return; }
@@ -292,7 +298,8 @@
           if (!Number.isSafeInteger(cloud.version) || cloud.version < 0 || (cloud.version && !cloud.snapshot))
             throw Error('The cloud returned an invalid workspace.');
           if (!options.allowed() || options.editing()) { pending = true; return; }
-          const local = snapshot(options.getState()), comparable = clone(local);
+          const rawLocal=snapshot(options.getState()),local=redactClient(rawLocal),comparable=clone(local);
+          if(!equivalent(rawLocal,local))options.apply(local);
           // A fresh browser's default business details should adopt existing cloud settings.
           if (!base && cloud.snapshot) for (const field of fields) {
             if (comparable.settings[field] === options.defaults[field]) delete comparable.settings[field];
@@ -312,7 +319,7 @@
             } catch (error) { if (error.status === 409) continue; throw error; }
           } else committed = cloud.snapshot;
           if (suspended || !options.allowed()) return;
-          const latest = snapshot(options.getState());
+          const latest = redactClient(snapshot(options.getState()));
           const after = merge(local, latest, committed);
           if (after.conflicts.length || options.editing()) {
             await baseAccess(local, true);

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer"><meta name="theme-color" content="#12251e">
+<title>Private remote services · Softwaresoft</title>
+<link rel="icon" href="brand-mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="remote.css">
+</head>
+<body>
+<header><img src="brand-mark.svg" alt=""><div><strong>softwaresoft</strong><small>INCORPORATED | SYSTEMS</small></div></header>
+<main>
+<section class="hero"><p class="eyebrow">PRIVATE CLIENT WORKSPACE</p><h1>Remote services</h1><p>Request help for your phone and follow the administrator’s response.</p></section>
+<p id="message" role="status">Checking your private link…</p>
+<div id="workspace" hidden>
+<section><h2>New request</h2><p>Any phone brand or model can be entered. Remote access will require a separate arrangement with the desk.</p>
+<form id="request">
+<label>Phone brand<input id="brand" list="brands" maxlength="80" required placeholder="e.g. Apple, Samsung, Tecno"></label><datalist id="brands"></datalist>
+<label>Phone model<input id="model" list="models" maxlength="120" required placeholder="Enter or select the exact model"></label><datalist id="models"></datalist>
+<label>Service needed<textarea id="details" maxlength="1200" required placeholder="Describe the help you need. Do not include passwords or verification codes."></textarea></label>
+<label class="consent"><input type="checkbox" required> I own this device or have the owner’s permission to request this service.</label>
+<button type="submit">Submit for review</button>
+</form></section>
+<section><h2>Your requests</h2><div id="requests"></div></section>
+</div>
+</main>
+<script src="portal-config.js?v=20261229-1"></script><script src="catalog.js"></script><script src="remote.js"></script>
+</body></html>
