@@ -8,7 +8,7 @@ const cors = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
 });
-const permissions = ['jobs','invoices','promotions','business','inventory','backup'];
+const permissions = ['jobs','client-section','invoices','promotions','business','inventory','backup'];
 const tokenPattern = /^[a-f0-9]{64}$/;
 const str = (v: unknown, max: number) => typeof v === 'string' ? v.trim().slice(0,max) : '';
 async function hash(value: string) {
@@ -202,7 +202,7 @@ Deno.serve(async req => {
   }
   if(input.action==='portal-sync'||input.action==='promotion-action'){
     const portal=input.action==='portal-sync', body=input.body;
-    if(!can(portal?'jobs':'promotions'))return json({error:'Administrator permission required for this action.'},403);
+    if(!can(portal?'client-section':'promotions')||(portal&&!can('jobs')))return json({error:'Administrator permission required for this action.'},403);
     if(!body||typeof body!=='object'||Array.isArray(body))return json({error:'Invalid request.'},400);
     if(portal&&body.action!=='sync')return json({error:'Invalid portal action.'},400);
     if(!portal&&!['save','import-image'].includes(body.action))return json({error:'Invalid promotion action.'},400);
@@ -215,9 +215,49 @@ Deno.serve(async req => {
     const result=await response.json().catch(()=>({error:'Service request failed.'}));
     return json(result,response.status);
   }
+  if(typeof input.action==='string'&&input.action.startsWith('remote-')){
+    if(!can('client-section'))return json({error:'Client section permission required.'},403);
+    if(input.action==='remote-list'){
+      const [links,requests]=await Promise.all([
+        db.from('remote_service_links').select('id,label,enabled,views,created_at').order('created_at',{ascending:false}).limit(200),
+        db.from('remote_service_requests').select('id,link_id,brand,model,details,status,response,created_at,updated_at').order('created_at',{ascending:false}).limit(500)
+      ]);
+      if(links.error||requests.error)return json({error:'Remote services are not configured yet.'},503);
+      return json({links:links.data,requests:requests.data});
+    }
+    if(!owner)return json({error:'Main administrator permission required.'},403);
+    if(input.action==='remote-create-link'){
+      const label=str(input.label,100);
+      if(!label)return json({error:'Enter a client or reference name.'},400);
+      const bytes=crypto.getRandomValues(new Uint8Array(32));
+      const token=[...bytes].map(b=>b.toString(16).padStart(2,'0')).join('');
+      const {data,error}=await db.from('remote_service_links').insert({label,token_hash:await hash(token)}).select('id').single();
+      return error?json({error:'Could not create the private link.'},503):json({id:data.id,token});
+    }
+    if(input.action==='remote-revoke-link'){
+      const id=str(input.id,36);
+      if(!/^[0-9a-f-]{36}$/i.test(id))return json({error:'Invalid link.'},400);
+      const {data,error}=await db.from('remote_service_links').update({enabled:false}).eq('id',id).select('id').maybeSingle();
+      return error||!data?json({error:'Could not revoke this link.'},404):json({ok:true});
+    }
+    if(input.action==='remote-decision'){
+      const id=str(input.id,36),status=str(input.status,30),response=str(input.response,1200);
+      if(!/^[0-9a-f-]{36}$/i.test(id)||!['Approved','Declined','Completed','Awaiting review'].includes(status))
+        return json({error:'Invalid decision.'},400);
+      if(status==='Declined'&&!response)return json({error:'Enter a reason for declining.'},400);
+      const {data,error}=await db.from('remote_service_requests').update({status,response,updated_at:new Date().toISOString()}).eq('id',id).select('id').maybeSingle();
+      return error||!data?json({error:'Could not update this request.'},404):json({ok:true});
+    }
+    return json({error:'Unknown remote service action.'},400);
+  }
   if(input.action==='read'){
     const {data,error}=await db.from('staff_workspaces').select('version,snapshot').eq('id','main').maybeSingle();
-    return error?json({error:'Could not read the workspace.'},503):json(data||{version:0,snapshot:null});
+    if(error)return json({error:'Could not read the workspace.'},503);
+    if(data?.snapshot&&!can('client-section')){
+      data.snapshot=structuredClone(data.snapshot);
+      for(const job of data.snapshot.jobs||[])for(const field of ['clientPortalToken','clientViewEnabled','clientViewViews','clientViewLastViewedAt'])delete job[field];
+    }
+    return json(data||{version:0,snapshot:null});
   }
   if(input.action!=='write'||!Number.isSafeInteger(input.expectedVersion)||input.expectedVersion<0||!validSnapshot(input.snapshot))
     return json({error:'Invalid workspace update.'},400);
