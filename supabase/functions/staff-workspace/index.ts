@@ -204,6 +204,13 @@ Deno.serve(async req => {
     const portal=input.action==='portal-sync', body=input.body;
     if(!can(portal?'client-section':'promotions')||(portal&&!can('jobs')))return json({error:'Administrator permission required for this action.'},403);
     if(!body||typeof body!=='object'||Array.isArray(body))return json({error:'Invalid request.'},400);
+    if(portal&&!owner){
+      if(body.enabled!==true)return json({error:'Only the administrator can change client access.'},403);
+      const {data:workspace,error}=await db.from('staff_workspaces').select('snapshot').eq('id','main').maybeSingle();
+      if(error)return json({error:'Could not check client authorization.'},503);
+      if(!workspace?.snapshot?.jobs?.some((job:any)=>job.clientViewEnabled===true&&job.clientPortalToken===body.token))
+        return json({error:'The administrator must authorize this client link first.'},403);
+    }
     if(portal&&body.action!=='sync')return json({error:'Invalid portal action.'},400);
     if(!portal&&!['save','import-image'].includes(body.action))return json({error:'Invalid promotion action.'},400);
     const adminKey=Deno.env.get('PORTAL_ADMIN_KEY');
@@ -262,7 +269,7 @@ Deno.serve(async req => {
   if(input.action!=='write'||!Number.isSafeInteger(input.expectedVersion)||input.expectedVersion<0||!validSnapshot(input.snapshot))
     return json({error:'Invalid workspace update.'},400);
   const expected=input.expectedVersion;
-  if(!can('client-section')){
+  if(!owner){
     const {data:current,error}=await db.from('staff_workspaces').select('version,snapshot').eq('id','main').maybeSingle();
     if(error)return json({error:'Could not check client access.'},503);
     if((current?.version||0)!==expected)return json({error:'Workspace changed. Retry sync.'},409);
@@ -274,7 +281,7 @@ Deno.serve(async req => {
     for(const job of input.snapshot.jobs){
       const previous=original.get(job.id);
       for(const field of fields){
-        if(job[field]!==undefined&&!(field==='clientViewEnabled'&&job[field]===false)&&!(field==='clientViewViews'&&job[field]===0))
+        if(job[field]!==undefined&&job[field]!==previous?.[field]&&!(field==='clientViewEnabled'&&job[field]===false)&&!(field==='clientViewViews'&&job[field]===0))
           return json({error:'Client section permission is required to change client access.'},403);
         if(previous&&previous[field]!==undefined)job[field]=previous[field];else delete job[field];
       }
