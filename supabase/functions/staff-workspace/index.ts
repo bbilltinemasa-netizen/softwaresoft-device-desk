@@ -262,6 +262,24 @@ Deno.serve(async req => {
   if(input.action!=='write'||!Number.isSafeInteger(input.expectedVersion)||input.expectedVersion<0||!validSnapshot(input.snapshot))
     return json({error:'Invalid workspace update.'},400);
   const expected=input.expectedVersion;
+  if(!can('client-section')){
+    const {data:current,error}=await db.from('staff_workspaces').select('version,snapshot').eq('id','main').maybeSingle();
+    if(error)return json({error:'Could not check client access.'},503);
+    if((current?.version||0)!==expected)return json({error:'Workspace changed. Retry sync.'},409);
+    const fields=['clientPortalToken','clientViewEnabled','clientViewViews','clientViewLastViewedAt'];
+    const original=new Map<string,any>((current?.snapshot?.jobs||[]).map((job:any)=>[job.id,job]));
+    const incoming=new Set<string>(input.snapshot.jobs.map((job:any)=>job.id));
+    for(const [id,job] of original)if(!incoming.has(id)&&job.clientPortalToken)
+      return json({error:'Client section permission is required to remove a linked job.'},403);
+    for(const job of input.snapshot.jobs){
+      const previous=original.get(job.id);
+      for(const field of fields){
+        if(job[field]!==undefined&&!(field==='clientViewEnabled'&&job[field]===false)&&!(field==='clientViewViews'&&job[field]===0))
+          return json({error:'Client section permission is required to change client access.'},403);
+        if(previous&&previous[field]!==undefined)job[field]=previous[field];else delete job[field];
+      }
+    }
+  }
   if(!owner){
     const {data:current,error}=await db.from('staff_workspaces').select('version,snapshot').eq('id','main').maybeSingle();
     if(error)return json({error:'Could not check workspace permissions.'},503);
