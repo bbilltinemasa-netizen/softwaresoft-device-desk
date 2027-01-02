@@ -1629,8 +1629,7 @@ $('restoreInput').onchange=async e=>{
 let staffLoginMode='login',staffEmailSent='';
 function staffAccessView(){
   const access=workspaceSync?.getAccess()||{state:'checking'};
-  const card=el('section',{class:'panel staff-access-card'},
-    el('div',{class:'staff-access-brand'},el('img',{src:'brand-mark.svg',alt:''}),el('strong',{},'softwaresoft Device Desk')));
+  const card=el('section',{class:'panel staff-access-card'});
   const message=el('p',{class:'staff-access-message',role:'status'});
   const deviceName=()=>((navigator.platform||'Staff device')+' · '+(navigator.userAgent.includes('Edg/')?'Edge':navigator.userAgent.includes('Chrome/')?'Chrome':navigator.userAgent.includes('Safari/')?'Safari':'Browser')).slice(0,80);
   const run=async(button,action)=>{
